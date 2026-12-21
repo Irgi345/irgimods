@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>irgxymods — Template Studio</title>
+  <meta name="description" content="Browse, import, edit, dan export template CapCut & Alight Motion" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">◆</span>
+      <span class="brand-name">irgxymods</span>
+      <span class="brand-version">v5</span>
+    </div>
+    <nav class="nav">
+      <button class="nav-btn active" data-tab="search">Cari</button>
+      <button class="nav-btn" data-tab="info">Detail</button>
+      <button class="nav-btn" data-tab="create">Import</button>
+      <button class="nav-btn" data-tab="export">Export</button>
+      <button class="nav-btn" data-tab="amxml">XML</button>
+      <button class="nav-btn" data-tab="diag">Status</button>
+    </nav>
+  </header>
+
+  <main class="container">
+
+    <!-- SEARCH -->
+    <section class="tab-panel active" id="panel-search">
+      <div class="page-head">
+        <h1 class="page-title">Cari Template</h1>
+        <p class="page-subtitle">CapCut dan Alight Motion dari katalog templateviral.web.id</p>
+      </div>
+      <div class="search-bar">
+        <input type="text" id="search-input" placeholder="Kata kunci" />
+        <select id="search-app">
+          <option value="">Semua app</option>
+          <option value="capcut">CapCut</option>
+          <option value="alight-motion">Alight Motion</option>
+        </select>
+        <select id="search-tab">
+          <option value="semua">Semua</option>
+          <option value="saya">Tersimpan</option>
+        </select>
+        <button id="search-btn" class="btn btn-primary">Cari</button>
+      </div>
+      <div id="search-meta" class="meta"></div>
+      <div id="search-results" class="grid"></div>
+      <div class="pager">
+        <button id="prev-page" class="btn" disabled>Sebelumnya</button>
+        <span id="page-info" class="pager-info">Halaman 1</span>
+        <button id="next-page" class="btn" disabled>Berikutnya</button>
+      </div>
+    </section>
+
+    <!-- INFO -->
+    <section class="tab-panel" id="panel-info">
+      <div class="page-head">
+        <h1 class="page-title">Detail Template</h1>
+        <p class="page-subtitle">Masukkan ID atau URL template</p>
+      </div>
+      <div class="input-row">
+        <input type="text" id="info-input" placeholder="ID atau URL template" />
+        <button id="info-btn" class="btn btn-primary">Lihat</button>
+      </div>
+      <div id="info-result"></div>
+    </section>
+
+    <!-- CREATE -->
+    <section class="tab-panel" id="panel-create">
+      <div class="page-head">
+        <h1 class="page-title">Import Template</h1>
+        <p class="page-subtitle">CapCut · Alight Motion · TikTok · YouTube</p>
+      </div>
+      <div class="input-row">
+        <input type="text" id="create-input" placeholder="https://www.capcut.com/template-detail/…" />
+        <button id="create-btn" class="btn btn-primary">Import</button>
+      </div>
+      <div class="info-box">
+        <div class="info-box-title">Format yang didukung</div>
+        <ul class="info-list">
+          <li><code>capcut.com/template-detail/7123456789012345678</code></li>
+          <li><code>alight.link/abc123</code> · <code>alightcreative.com/share/…</code></li>
+          <li><code>vt.tiktok.com/…</code> · <code>youtu.be/…</code></li>
+        </ul>
+      </div>
+      <div id="create-log" class="log-box"></div>
+      <div id="create-result"></div>
+    </section>
+
+    <!-- EXPORT -->
+    <section class="tab-panel" id="panel-export">
+      <div class="page-head">
+        <h1 class="page-title">Export Video</h1>
+        <p class="page-subtitle">Render MP4 dari template dan foto Anda</p>
+      </div>
+      <div class="steps">
+        <div class="step-box">
+          <div class="step-head"><span class="step-num">1</span><span class="step-title">Template</span></div>
+          <div class="input-row">
+            <input type="text" id="export-id" placeholder="ID atau URL template" />
+            <button id="export-fetch" class="btn">Ambil Info</button>
+          </div>
+          <div id="export-template-info" class="info-card"></div>
+        </div>
+        <div class="step-box">
+          <div class="step-head"><span class="step-num">2</span><span class="step-title">Foto</span></div>
+          <p class="hint">Pilih foto sesuai jumlah slot, dalam urutan slot 1, 2, dst.</p>
+          <div class="upload-zone">
+            <input type="file" id="export-photos" accept="image/*" multiple />
+            <div id="export-photo-list"></div>
+          </div>
+        </div>
+        <div class="step-box">
+          <div class="step-head"><span class="step-num">3</span><span class="step-title">Pengaturan</span></div>
+          <div class="settings-grid">
+            <label>Resolusi
+              <select id="export-res">
+                <option value="1080">1080p</option>
+                <option value="720">720p</option>
+                <option value="0">Native</option>
+              </select>
+            </label>
+            <label>FPS
+              <select id="export-fps">
+                <option value="0">Native</option>
+                <option value="30">30</option>
+                <option value="60">60</option>
+              </select>
+            </label>
+            <label>Timeout (s)
+              <input type="number" id="export-timeout" value="180" min="10" max="600" />
+            </label>
+          </div>
+          <button id="export-go" class="btn btn-primary btn-block">Export Video</button>
+        </div>
+      </div>
+      <div id="export-log" class="log-box"></div>
+      <div id="export-result"></div>
+    </section>
+
+    <!-- AM XML -->
+    <section class="tab-panel" id="panel-amxml">
+      <div class="page-head">
+        <h1 class="page-title">Alight Motion XML</h1>
+        <p class="page-subtitle">Upload XML atau link → edit foto → tambah audio → export video</p>
+      </div>
+
+      <div class="step-box">
+        <div class="step-head"><span class="step-num">A</span><span class="step-title">Upload File XML</span></div>
+        <div class="input-row">
+          <input type="file" id="amxml-file" accept=".xml,.amxml" />
+          <button id="amxml-upload-btn" class="btn btn-primary">Parse</button>
+        </div>
+        <p class="hint">File XML dari Alight Motion (biasanya &lt; 1 MB)</p>
+      </div>
+
+      <div class="step-box">
+        <div class="step-head"><span class="step-num">B</span><span class="step-title">Link XML atau Google Drive</span></div>
+        <div class="input-row">
+          <input type="text" id="amxml-url" placeholder="https://drive.google.com/file/d/…  atau  https://…/scene.xml" />
+          <button id="amxml-fetch-btn" class="btn">Fetch</button>
+        </div>
+        <p class="hint">Mendukung URL XML langsung, Google Drive (auto-proxy), dan URL lain yang mengembalikan XML.</p>
+      </div>
+
+      <div id="amxml-result"></div>
+      <div id="xml-editor-root" style="display:none"></div>
+    </section>
+
+    <!-- DIAGNOSTIC -->
+    <section class="tab-panel" id="panel-diag">
+      <div class="page-head">
+        <h1 class="page-title">Status</h1>
+        <p class="page-subtitle">Cek koneksi ke server dan environment</p>
+      </div>
+      <button id="diag-btn" class="btn btn-primary">Jalankan Pengecekan</button>
+      <div id="diag-result" class="diag-result"></div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast"></div>
+  <script src="/app.js"></script>
+</body>
+</html>
