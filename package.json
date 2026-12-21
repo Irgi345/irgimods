@@ -1,0 +1,31 @@
+{
+  "name": "irgxymods",
+  "version": "5.0.0",
+  "description": "irgxymods — Template Studio untuk CapCut & Alight Motion: browse, import, edit XML, export video dengan audio",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "multer": "^1.4.5-lts.1",
+    "@libs/xml": "^5.4.6"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "keywords": [
+    "irgxymods",
+    "templateviral",
+    "capcut",
+    "alight-motion",
+    "web",
+    "mp4",
+    "exporter",
+    "guest-mode",
+    "audio",
+    "xml"
+  ],
+  "license": "MIT"
+}
