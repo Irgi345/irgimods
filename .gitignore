@@ -1,9 +1,0 @@
-.session.json
-.session.json.tmp
-*.mp4
-*.webm
-*.part
-node_modules/
-uploads/
-outputs/
-.env
