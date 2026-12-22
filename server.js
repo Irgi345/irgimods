@@ -204,6 +204,10 @@ function parseTemplateId(input) {
   if (/^[a-zA-Z0-9_-]+$/.test(raw) && !raw.includes('://')) return raw;
   const m = raw.match(/\/(?:id\/)?t\/([a-zA-Z0-9_-]+)/);
   if (m) return m[1];
+  const am = raw.match(/\/am\/share\/u\/([A-Za-z0-9_-]+)/i);
+  if (am) return am[1];
+  const al = raw.match(/alight\.link\/([A-Za-z0-9_-]+)/i);
+  if (al) return al[1];
   throw Object.assign(new Error(`Format tidak valid: ${raw}`), { status: 400 });
 }
 
@@ -467,7 +471,51 @@ async function searchTemplates({ q = '', tab = 'semua', page = 1, limit = 20, ap
 
 // ─── Template details ─────────────────────────────────────────────
 async function fetchTemplateDetails(id) {
-  const numericId = String(id).trim();
+  const rawId = String(id ?? '').trim();
+  if (!rawId) throw Object.assign(new Error('ID template kosong'), { status: 400 });
+
+  // Non-numeric (Alight Motion URL/token) -> gunakan resolver ESM yang mendukung URL AM
+  if (!/^\d+$/.test(rawId)) {
+    const tv = await getTV();
+    const [meta, job] = await Promise.all([
+      tv.templateDetail(rawId),
+      tv.templateJob(rawId).catch(() => null),
+    ]);
+    const slotsRaw = Array.isArray(job?.slots) ? job.slots : (Array.isArray(meta.slots) ? meta.slots : []);
+    const slots = slotsRaw.map((s, idx) => ({
+      index: idx + 1,
+      key: s.key || `slot-${idx + 1}`,
+      type: s.type || 'image',
+      width: s.width || meta.width || 1080,
+      height: s.height || meta.height || 1920,
+      ratio: extractAspect(s.width || meta.width, s.height || meta.height),
+      startSec: Number(((s.startSeconds ?? (s.start_us !== undefined ? s.start_us / 1e6 : 0)) || 0).toFixed(3)),
+    }));
+    return {
+      id: String(meta.id || rawId),
+      title: meta.title || job?.title || '(Alight Motion Template)',
+      app: 'alight-motion',
+      engine: 'am',
+      tier: meta.tier || 'free',
+      needsLogin: false,
+      ratio: meta.ratio || extractAspect(meta.width, meta.height) || '9:16',
+      width: job?.width || meta.width || 1080,
+      height: job?.height || meta.height || 1920,
+      fps: job?.fps || meta.fps || 30,
+      duration_s: meta.durationSeconds ?? job?.durationSeconds ?? 5,
+      slotCount: slots.length || meta.photoSlots || 0,
+      slots,
+      author: meta.author || null,
+      url: meta.sourceUrl || meta.pageUrl || meta.url || rawId,
+      thumbnailUrl: meta.coverUrl || null,
+      previewUrl: meta.previewUrl || null,
+      xml: meta.xml || job?.xml || null,
+      xmlUrl: meta.xmlUrl || job?.xmlUrl || null,
+      xmlMode: Boolean(meta.xml || job?.xml),
+    };
+  }
+
+  const numericId = rawId;
   let meta = null;
   let job = null;
 
@@ -580,6 +628,14 @@ async function createFromUrl(rawUrl, flags, onLog) {
     throw Object.assign(
       new Error('Link tidak valid. Format didukung: CapCut, Alight Motion (alight.link / alightcreative.com/am/share/...), TikTok, YouTube.'),
       { status: 400 }
+    );
+  }
+
+  // Jangan pernah memanggil import untuk link Alight Motion di sini.
+  if (parsed.app === 'alight-motion') {
+    throw Object.assign(
+      new Error('Link Alight Motion tidak diimpor lewat createFromUrl. Gunakan resolver XML Alight Motion.'),
+      { status: 422, hint: 'Gunakan tab Detail/XML atau upload file XML Alight Motion.' }
     );
   }
 
@@ -853,6 +909,60 @@ async function downloadGoogleDriveXml(url) {
   return text;
 }
 
+function buildSyntheticParsedFromAmMeta(am, fallbackUrl) {
+  const w = Number(am.width) || 1080;
+  const h = Number(am.height) || 1920;
+  const dur = Number(am.durationSeconds) || 5;
+  const slots = Array.isArray(am.slots) ? am.slots : [];
+  const media = slots.map((s, idx) => {
+    const sw = Number(s.width) || w;
+    const sh = Number(s.height) || h;
+    const startMs = Number(((s.startSeconds ?? 0) * 1000)) || 0;
+    const durMs = s.durationSeconds ? Number(s.durationSeconds) * 1000 : dur * 1000;
+    return {
+      index: idx + 1,
+      id: s.key || `slot-${idx + 1}`,
+      category: s.type === 'video' ? 'video' : 'image',
+      width: sw,
+      height: sh,
+      layer: {
+        startTimeMs: startMs,
+        endTimeMs: startMs + Math.max(300, durMs),
+        transform: {
+          x: w / 2,
+          y: h / 2,
+          scaleX: Math.max(5, (sw / w) * 100),
+          scaleY: Math.max(5, (sh / h) * 100),
+          rotation: 0,
+          opacity: 100,
+          keyframes: {},
+        },
+      },
+    };
+  });
+
+  return {
+    scene: {
+      title: am.title || 'Alight Motion Template',
+      width: w,
+      height: h,
+      fps: Number(am.fps) || 30,
+      durationSec: dur,
+      ratio: am.ratio || extractAspect(w, h) || '9:16',
+      bgcolor: '000000',
+    },
+    media,
+    texts: (am.texts || []).map((t, i) => ({
+      index: i + 1,
+      id: t.key || `text-${i + 1}`,
+      text: t.text || '',
+      startTimeMs: Number(((t.startSeconds ?? 0) * 1000)) || 0,
+      endTimeMs: dur * 1000,
+    })),
+    sourceUrl: fallbackUrl || am.sourceUrl || null,
+  };
+}
+
 async function resolveAmXmlOrTemplate(rawUrl, onLog) {
   const cleaned = String(rawUrl || '').trim();
   if (!/^https?:\/\//i.test(cleaned)) {
@@ -868,7 +978,7 @@ async function resolveAmXmlOrTemplate(rawUrl, onLog) {
   const logFn = (m) => onLog?.(m);
   let result;
 
-  // Templateviral page URL
+  // 1) Templateviral page URL
   if (/templateviral\.web\.id/i.test(cleaned)) {
     const m = cleaned.match(/\/(?:id\/)?t\/([a-zA-Z0-9_-]+)/);
     if (m) {
@@ -879,7 +989,7 @@ async function resolveAmXmlOrTemplate(rawUrl, onLog) {
     }
   }
 
-  // Google Drive
+  // 2) Google Drive
   if (/drive\.(google\.com|usercontent\.google\.com)/i.test(cleaned)) {
     logFn('Mengambil XML dari Google Drive…');
     const xml = await downloadGoogleDriveXml(cleaned);
@@ -889,8 +999,12 @@ async function resolveAmXmlOrTemplate(rawUrl, onLog) {
   }
 
   const norm = normalizeCreateUrl(cleaned);
+  const isAmUrl =
+    /alight\.link|alight\.page\.link|alightcreative\.com/i.test(cleaned) ||
+    (norm && norm.app === 'alight-motion');
+  const isDirectXmlUrl = /\.xml(\?|#|$)/i.test(cleaned);
 
-  // Social / CapCut -> import to template
+  // 3) Social / CapCut -> import to template
   if (norm && (norm.kind === 'social' || (norm.kind === 'template' && norm.app === 'capcut'))) {
     logFn(`Mengimpor link ${norm.platform || norm.app || 'template'}…`);
     const imported = await createFromUrl(norm.url, { pick: 1, timeout: 30 }, logFn);
@@ -908,36 +1022,50 @@ async function resolveAmXmlOrTemplate(rawUrl, onLog) {
     );
   }
 
-  const isAmLink =
-    /alight\.link|alight\.page\.link|alightcreative\.com/i.test(cleaned) ||
-    (norm && norm.app === 'alight-motion');
+  // 4) Prioritas: resolver langsung Alight Motion/XML via modul templateviral.mjs
+  if (isAmUrl || isDirectXmlUrl) {
+    try {
+      const tv = await getTV();
+      if (typeof tv.resolveAlightMotionDirect === 'function') {
+        logFn('Meresolve link Alight Motion/XML via modul templateviral…');
+        const am = await tv.resolveAlightMotionDirect(cleaned);
+        if (am && am.xml && String(am.xml).trim().length > 40) {
+          logFn('XML Alight Motion berhasil diekstrak, memparse…');
+          const parsed = parseAmXmlString(am.xml, am.sourceUrl || 'alight-motion.xml');
+          result = { mode: 'xml', parsed, sourceUrl: am.sourceUrl || cleaned };
+          cacheSet(`resolve:${cleaned}`, result);
+          return result;
+        }
+        if (am && Array.isArray(am.slots) && am.slots.length) {
+          logFn('XML penuh tidak tersedia; membuat skema slot dari metadata Alight Motion…');
+          const parsed = buildSyntheticParsedFromAmMeta(am, am.sourceUrl || cleaned);
+          result = { mode: 'xml', parsed, sourceUrl: am.sourceUrl || cleaned };
+          cacheSet(`resolve:${cleaned}`, result);
+          return result;
+        }
+      }
+    } catch (tvErr) {
+      logFn(`Resolver modul gagal: ${tvErr.message}. Mencoba fetch langsung…`);
+    }
+  }
 
-  // Fetch URL direct / HTML
+  // 5) Direct fetch fallback (HTML / XML / embedded XML / candidate URLs)
   logFn(`Mengambil URL: ${cleaned.slice(0, 90)}…`);
   let res;
   try {
     res = await fetchWithRetry(cleaned, {
       headers: { accept: 'application/xml, text/xml, application/json, text/html, */*' },
       redirect: 'follow',
-    }, { retries: 2, timeoutMs: isAmLink ? 18000 : 45000 });
+    }, { retries: 2, timeoutMs: isAmUrl ? 18000 : 45000 });
   } catch (err) {
-    if (isAmLink) {
-      // fallback langsung ke import
-      logFn('Gagal fetch halaman AM; mencoba impor via mesin cloud…');
-      try {
-        const imported = await createFromUrl(cleaned, { pick: 1, timeout: 25 }, logFn);
-        if (imported?.id) {
-          const details = await fetchTemplateDetails(imported.id).catch(() => null);
-          result = { mode: 'template', templateId: String(imported.id), details };
-          cacheSet(`resolve:${cleaned}`, result);
-          return result;
+    if (isAmUrl) {
+      throw Object.assign(
+        new Error(`Gagal fetch link Alight Motion: ${err.message}`),
+        {
+          status: 422,
+          hint: 'Buka project di Alight Motion → Export → XML → simpan file .xml → upload di Opsi A (Upload File XML).',
         }
-      } catch (impErr) {
-        throw Object.assign(
-          new Error(impErr.message || err.message || 'Gagal resolve link Alight Motion'),
-          { status: 422, hint: 'Link Alight Motion tidak bisa diambil langsung. Export XML dari aplikasi Alight Motion lalu upload di Opsi A.', triedImport: true }
-        );
-      }
+      );
     }
     throw Object.assign(new Error(`Gagal fetch URL: ${err.message}`), { status: 502 });
   }
@@ -953,7 +1081,6 @@ async function resolveAmXmlOrTemplate(rawUrl, onLog) {
     return result;
   }
 
-  // JSON response containing XML
   if (ct.includes('json') || /^\s*[\[{]/.test(text)) {
     try {
       const json = JSON.parse(text);
@@ -967,7 +1094,6 @@ async function resolveAmXmlOrTemplate(rawUrl, onLog) {
     } catch {}
   }
 
-  // Embedded <scene> in HTML
   const embedded = extractEmbeddedSceneXml(text);
   if (embedded) {
     logFn('XML tertanam ditemukan di dalam halaman.');
@@ -976,7 +1102,6 @@ async function resolveAmXmlOrTemplate(rawUrl, onLog) {
     return result;
   }
 
-  // Candidate XML/GDrive URLs in HTML
   const candidates = extractCandidateXmlUrls(text, finalUrl);
   for (const cand of candidates) {
     try {
@@ -1002,31 +1127,19 @@ async function resolveAmXmlOrTemplate(rawUrl, onLog) {
     } catch {}
   }
 
-  // AM link fallback: import ke mesin cloud templateviral
-  if (isAmLink) {
-    logFn('XML langsung tidak tersedia dari halaman AM; mencoba impor via mesin cloud…');
-    try {
-      const imported = await createFromUrl(cleaned, { pick: 1, timeout: 25 }, logFn);
-      if (imported?.id) {
-        const details = await fetchTemplateDetails(imported.id).catch(() => null);
-        result = { mode: 'template', templateId: String(imported.id), details };
-        cacheSet(`resolve:${cleaned}`, result);
-        return result;
+  // 6) Untuk link Alight Motion tanpa XML: JANGAN panggil createFromUrl (menyebabkan 404).
+  if (isAmUrl) {
+    throw Object.assign(
+      new Error('Link Alight Motion tidak dapat diekstrak menjadi XML secara langsung.'),
+      {
+        status: 422,
+        triedImport: false,
+        hint:
+          'Cara yang pasti berhasil: buka project di Alight Motion → Export → pilih XML → simpan file .xml → ' +
+          'upload file XML tersebut di Opsi A (Upload File XML) pada website ini. ' +
+          'Alternatif: gunakan direct link file .xml atau link Google Drive publik.',
       }
-      throw new Error(imported?.message || 'Import link AM tidak menghasilkan template.');
-    } catch (err) {
-      throw Object.assign(
-        new Error(err.message || 'Gagal mengimpor link Alight Motion menjadi template.'),
-        {
-          status: 422,
-          triedImport: true,
-          hint:
-            'Link Alight Motion (alightcreative.com/am/share/...) adalah halaman HTML yang membutuhkan aplikasi AM. ' +
-            'Cara yang pasti berhasil: buka project di Alight Motion → Export → pilih XML → simpan file .xml → ' +
-            'upload file XML tersebut di Opsi A (Upload File XML) pada website ini untuk diedit dan dirender menjadi MP4.',
-        }
-      );
-    }
+    );
   }
 
   throw Object.assign(
@@ -1060,6 +1173,28 @@ async function resolveReference(input, onLog) {
   }
 
   const norm = normalizeCreateUrl(raw);
+  const isAmInput =
+    /alight\.link|alight\.page\.link|alightcreative\.com/i.test(raw) ||
+    (norm && norm.app === 'alight-motion');
+  const isXmlOrDrive =
+    /\.xml(\?|#|$)/i.test(raw) ||
+    /drive\.(google\.com|usercontent\.google\.com)/i.test(raw);
+
+  // Alight Motion / XML / Google Drive -> resolve ke XML (bukan templateviral import)
+  if (isAmInput || isXmlOrDrive) {
+    try {
+      const res = await resolveAmXmlOrTemplate(norm?.url || raw, onLog);
+      if (res.mode === 'xml') {
+        return { type: 'xml', parsed: res.parsed, sourceUrl: res.sourceUrl || norm?.url || raw };
+      }
+      if (res.mode === 'template') {
+        return { type: 'template', id: String(res.templateId), details: res.details };
+      }
+    } catch (err) {
+      // Jangan fallback ke createFromUrl untuk AM/XML/GDrive; lempar error 422 yang informatif.
+      throw err;
+    }
+  }
 
   if (norm) {
     if (norm.kind === 'social' || (norm.kind === 'template' && norm.app === 'capcut')) {
@@ -1073,29 +1208,23 @@ async function resolveReference(input, onLog) {
         { status: 422 }
       );
     }
-
-    if (norm.kind === 'template' && norm.app === 'alight-motion') {
-      const res = await resolveAmXmlOrTemplate(norm.url, onLog);
-      if (res.mode === 'xml') return { type: 'xml', parsed: res.parsed, sourceUrl: norm.url };
-      return { type: 'template', id: String(res.templateId), details: res.details };
-    }
   }
 
-  // Google Drive / direct XML / any URL
+  // Fallback terakhir hanya untuk URL umum non-AM
   try {
     const res = await resolveAmXmlOrTemplate(raw, onLog);
     if (res.mode === 'xml') return { type: 'xml', parsed: res.parsed, sourceUrl: raw };
     if (res.mode === 'template') return { type: 'template', id: String(res.templateId), details: res.details };
   } catch (err) {
-    if (err.triedImport) throw err;
-    // fallback last: try createFromUrl for unknown URL (e.g., CapCut variant)
-    try {
-      const created = await createFromUrl(raw, { pick: 1, timeout: 25 }, onLog);
-      if (created?.id) {
-        const details = await fetchTemplateDetails(created.id).catch(() => null);
-        return { type: 'template', id: String(created.id), details };
-      }
-    } catch {}
+    if (!isAmInput && !isXmlOrDrive) {
+      try {
+        const created = await createFromUrl(raw, { pick: 1, timeout: 25 }, onLog);
+        if (created?.id) {
+          const details = await fetchTemplateDetails(created.id).catch(() => null);
+          return { type: 'template', id: String(created.id), details };
+        }
+      } catch {}
+    }
     throw err;
   }
 
@@ -1742,7 +1871,7 @@ function healthPayload() {
   return {
     ok: true,
     service: 'irgxymods',
-    version: '6.3.0',
+    version: '6.4.0',
     node: process.version,
     vercel: IS_VERCEL,
     maxBodyMB: MAX_BODY_MB,
@@ -1797,9 +1926,8 @@ app.get('/api/search', async (req, res) => {
   }
 });
 
-// ─── Info (ID, templateviral URL, AM share URL, GDrive XML, direct XML) ──
-app.get('/api/info', async (req, res) => {
-  const input = req.query.input || req.query.id || req.query.url;
+// ─── Handler Info bersama ─────────────────────────────────────────
+async function handleInfo(req, res, input) {
   if (!input) return res.status(400).json({ error: 'Parameter input/id/url wajib diisi' });
   try {
     const resolved = await resolveReference(input);
@@ -1816,25 +1944,24 @@ app.get('/api/info', async (req, res) => {
       preview: err.preview || null,
     });
   }
+}
+
+app.get('/api/info', async (req, res) => {
+  const input = req.query.input || req.query.id || req.query.url;
+  return handleInfo(req, res, input);
 });
 
 app.get('/api/info/:input', async (req, res) => {
-  try {
-    const input = req.params.input;
-    const resolved = await resolveReference(input);
-    if (resolved.type === 'xml') {
-      return res.json(parsedXmlToPseudoDetails(resolved.parsed, resolved.sourceUrl || input));
-    }
-    const details = resolved.details || await fetchTemplateDetails(resolved.id);
-    res.json({ ...details, resolvedFrom: 'template' });
-  } catch (err) {
-    res.status(err.status || 422).json({
-      error: err.message,
-      code: err.code || null,
-      hint: err.hint || null,
-      preview: err.preview || null,
-    });
-  }
+  let input = req.params.input || '';
+  try { input = decodeURIComponent(input); } catch {}
+  return handleInfo(req, res, input);
+});
+
+// Route wildcard untuk URL yang mengandung slash tanpa encode (mis. https://alightcreative.com/am/share/u/...)
+app.get('/api/info/*', async (req, res) => {
+  let input = req.params[0] || '';
+  try { input = decodeURIComponent(input); } catch {}
+  return handleInfo(req, res, input);
 });
 
 // ─── Create (NDJSON) ──────────────────────────────────────────────
@@ -1891,7 +2018,7 @@ app.post('/api/export', uploadAny.any(), async (req, res) => {
       return;
     }
 
-    send({ type: 'log', msg: `Meresolve template/reference: ${String(templateId).slice(0, 80)}…` });
+    send({ type: 'log', msg: `Meresolve template/reference: ${String(templateId).slice(0, 100)}…` });
     const resolved = await resolveReference(templateId, (msg) => send({ type: 'log', msg }));
 
     if (resolved.type === 'xml') {
@@ -2298,7 +2425,7 @@ app.use((err, req, res, next) => {
 app.use((req, res) => {
   res.status(404).json({
     error: `Endpoint tidak ditemukan: ${req.method} ${req.originalUrl}`,
-    hint: 'Endpoint tersedia: /api/health, /api/diagnose, /api/search, /api/info/:input, /api/create, /api/export, /api/amxml/parse, /api/amxml/fetch, /api/amxml/export, /api/gdrive/download',
+    hint: 'Endpoint tersedia: /api/health, /api/diagnose, /api/search, /api/info?input=... (atau /api/info/*), /api/create, /api/export, /api/amxml/parse, /api/amxml/fetch, /api/amxml/export, /api/gdrive/download',
   });
 });
 
@@ -2306,7 +2433,7 @@ app.use((req, res) => {
 if (require.main === module) {
   app.listen(PORT, () => {
     console.log(`\n═══════════════════════════════════════════════════════`);
-    console.log(`  irgxymods v6.3 — http://localhost:${PORT}`);
+    console.log(`  irgxymods v6.4 — http://localhost:${PORT}`);
     console.log(`═══════════════════════════════════════════════════════`);
     console.log(`  Node     : ${process.version}`);
     console.log(`  Vercel   : ${IS_VERCEL ? 'ya' : 'tidak'}`);

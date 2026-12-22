@@ -1,15 +1,15 @@
 {
   "version": 2,
   "framework": null,
-  "rewrites": [
-    { "source": "/api", "destination": "/api" },
-    { "source": "/api/(.*)", "destination": "/api" }
-  ],
   "functions": {
     "api/index.js": {
       "maxDuration": 60,
       "memory": 1024,
-      "includeFiles": "{lib/**,public/**,node_modules/ffmpeg-static/**}"
+      "includeFiles": "{amxml.js,lib/**,public/**}"
     }
-  }
+  },
+  "rewrites": [
+    { "source": "/api/(.*)", "destination": "/api/index.js" },
+    { "source": "/api", "destination": "/api/index.js" }
+  ]
 }

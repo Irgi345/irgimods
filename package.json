@@ -1,6 +1,6 @@
 {
   "name": "irgxymods",
-  "version": "6.2.0",
+  "version": "6.4.0",
   "description": "irgxymods — Template Studio CapCut & Alight Motion: browse, import, edit XML AM, audio, export MP4",
   "main": "server.js",
   "scripts": {
@@ -14,7 +14,17 @@
     "fast-xml-parser": "^4.5.1",
     "ffmpeg-static": "^5.2.0"
   },
-  "engines": { "node": ">=22" },
-  "keywords": ["irgxymods","templateviral","capcut","alight-motion","mp4","exporter","xml"],
+  "engines": {
+    "node": "22.x"
+  },
+  "keywords": [
+    "irgxymods",
+    "templateviral",
+    "capcut",
+    "alight-motion",
+    "mp4",
+    "exporter",
+    "xml"
+  ],
   "license": "MIT"
 }
