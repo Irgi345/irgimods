@@ -1,0 +1,15 @@
+{
+  "version": 2,
+  "framework": null,
+  "rewrites": [
+    { "source": "/api", "destination": "/api/index.js" },
+    { "source": "/api/(.*)", "destination": "/api/index.js" }
+  ],
+  "functions": {
+    "api/index.js": {
+      "maxDuration": 60,
+      "memory": 1024,
+      "includeFiles": "{lib/**,public/**}"
+    }
+  }
+}
