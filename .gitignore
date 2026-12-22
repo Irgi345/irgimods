@@ -1,0 +1,31 @@
+# Dependencies
+node_modules/
+
+# Session & runtime state
+.session.json
+.session.json.tmp
+
+# Runtime output
+uploads/
+outputs/
+
+# Video / audio outputs
+*.mp4
+*.webm
+*.part
+
+# Environment
+.env
+.env.local
+.env.production
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
