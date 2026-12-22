@@ -1,31 +1,219 @@
-# Dependencies
+# ═══════════════════════════════════════════════════════════════════
+# .gitignore — irgxymods (irgi345/irgimods)
+# ═══════════════════════════════════════════════════════════════════
+
+# ─── Dependensi Node.js ───────────────────────────────────────────
 node_modules/
+jspm_packages/
+.npm/
+.pnp/
+.pnp.*
+.yarn/
+.yarnrc.yml
+yarn-error.log*
+npm-debug.log*
+npm-debug.log*
+lerna-debug.log*
 
-# Session & runtime state
-.session.json
-.session.json.tmp
+# Lockfile opsional (hapus tanda # jika ingin lockfile tidak di-commit)
+# package-lock.json
+# yarn.lock
+# pnpm-lock.yaml
 
-# Runtime output
+# ─── Direktori runtime / upload / output aplikasi ─────────────────
 uploads/
 outputs/
-
-# Video / audio outputs
-*.mp4
-*.webm
 *.part
+*.part.mp4
+*.tmp
+*.temp
 
-# Environment
+# File render sementara dari FFmpeg
+amxml-*.mp4
+export-*.mp4
+ffmpeg-*.log
+
+# ─── Session & data runtime lokal ─────────────────────────────────
+.session.json
+*.session.json
+session.json
+.sessions/
+cache/
+.cache/
+tmp/
+temp/
+
+# ─── Environment & secret ─────────────────────────────────────────
 .env
-.env.local
-.env.production
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+!.crt.example
 
-# OS files
+# ─── Log ──────────────────────────────────────────────────────────
+logs/
+*.log
+!npm-debug.log*
+log-*.txt
+
+# ─── Vercel ───────────────────────────────────────────────────────
+.vercel/
+.vercelignore
+.vercel-cache/
+
+# ─── Build & coverage ─────────────────────────────────────────────
+dist/
+build/
+out/
+.next/
+.nuxt/
+coverage/
+.nyc_output/
+*.tsbuildinfo
+
+# ─── OS / Sistem Operasi ──────────────────────────────────────────
+# macOS
 .DS_Store
-Thumbs.db
+.AppleDouble
+.LSOverride
+._*
+.Spotlight-V100
+.Trashes
+Icon?
 
-# Editor
-.vscode/
+# Windows
+Thumbs.db
+Thumbs.db:encryptable
+ehthumbs.db
+ehthumbs_vista.db
+Desktop.ini
+$RECYCLE.BIN/
+*.lnk
+*.stackdump
+
+# Linux
+.directory
+.Trash-*
+.fuse_hidden*
+.nfs*
+
+# ─── Editor / IDE ─────────────────────────────────────────────────
+# VS Code
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json.example
+*.code-workspace
+
+# JetBrains (WebStorm, IntelliJ, dll)
 .idea/
+*.iml
+*.ipr
+*.iws
+
+# Sublime Text
+*.sublime-project
+*.sublime-workspace
+
+# Vim / Neovim
 *.swp
 *.swo
 *~
+.[abc]*
+
+# Emacs
+*~
+\#*\#
+.\#*
+
+# Atom
+.atom/
+.atom-build.json
+
+# ─── Testing & tooling ────────────────────────────────────────────
+.playwright/
+.pytest_cache/
+__pycache__/
+*.pyc
+
+# ─── Media & file besar (tidak perlu di-commit) ───────────────────
+*.mp4
+*.mov
+*.mkv
+*.webm
+*.avi
+*.flv
+*.wmv
+!public/preview.mp4
+!docs/**/*.mp4
+*.mp3
+*.wav
+*.aac
+*.ogg
+*.opus
+*.flac
+*.m4a
+
+# ─── File XML hasil export Alight Motion (kecuali contoh di docs) ─
+*.amxml
+*.xml
+!public/sample.xml
+!docs/**/*.xml
+
+# ─── Backup & duplikat ────────────────────────────────────────────
+*.bak
+*.backup
+*.old
+*.orig
+*.rej
+*~.bak
+*.copy.*
+
+# ─── Paket & arsip (hasil build/export manual) ────────────────────
+*.zip
+*.tar
+*.tar.gz
+*.tgz
+*.rar
+*.7z
+!dist.zip
+
+# ─── Cache tools ──────────────────────────────────────────────────
+.eslintcache
+.stylelintcache
+.parcel-cache/
+.turbo/
+.microbundle-cache/
+*.tsbuildinfo
+*.pid
+*.seed
+*.pid.lock
+
+# ─── File sementara upload Multer / Express ───────────────────────
+multer/
+multipart-*
+uploads/*.part
+outputs/*.part
+
+# ─── Vercel / Node Serverless ─────────────────────────────────────
+/api/.vercel/
+.vercel/output/
+
+# ─── OS X / Finder metadata di seluruh subfolder ──────────────────
+**/.DS_Store
+
+# ─── Jangan abaikan file penting proyek ───────────────────────────
+!package.json
+!vercel.json
+!server.js
+!amxml.js
+!api/index.js
+!lib/templateviral.mjs
+!public/index.html
+!public/style.css
+!public/app.js
+!.gitignore
+!README.md
