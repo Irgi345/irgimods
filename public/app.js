@@ -22,6 +22,23 @@ function toast(msg, type = '', duration = 3000) {
   }, duration);
 }
 
+// ─── Sanitizer input template / URL Alight Motion ─────────────────
+function sanitizeTemplateInput(raw) {
+  let s = String(raw ?? '').trim();
+  if (!s) return '';
+  s = s.replace(/[.,;!?'")\]}>…]+$/, '');
+  if (/alight(?:creative|\.link)/i.test(s)) {
+    try {
+      const u = new URL(/^https?:\/\//i.test(s) ? s : `https://${s}`);
+      ['utm_source', 'utm_medium', 'utm_campaign', 'fbclid', 'gclid'].forEach((k) => u.searchParams.delete(k));
+      return u.toString();
+    } catch {
+      return s;
+    }
+  }
+  return s;
+}
+
 async function api(url, options = {}) {
   const res = await fetch(url, {
     ...options,
@@ -176,20 +193,26 @@ $('#next-page')?.addEventListener('click', () => {
 
 // ─── Info ─────────────────────────────────────────────────────────
 async function fetchInfo() {
-  const input = $('#info-input').value.trim();
+  const input = sanitizeTemplateInput($('#info-input').value);
   const out = $('#info-result');
   if (!input) return toast('ID atau URL wajib diisi', 'error');
 
   out.innerHTML = '<div class="empty"><span class="spinner"></span>Mengambil detail…</div>';
 
   try {
-    const data = await api(`/api/info/${encodeURIComponent(input)}`);
-    const slotsHtml = (data.slots || []).map((s) => `
-      <div class="slot-item">
-        <span class="slot-num">${s.index}</span>
-        <span>${esc(s.key || 'slot')} · ${esc(s.type)} · ${esc(s.ratio || '-')} · mulai ${s.startSec}s</span>
-      </div>
-    `).join('');
+    // WAJIB query param — agar URL Alight Motion (mengandung "/") tidak merusak routing
+    const data = await api(`/api/info?input=${encodeURIComponent(input)}`);
+
+    const slots = data.slots || [];
+    const slotsHtml = slots.length
+      ? slots.map((s) => `
+          <div class="slot-item">
+            <span class="slot-num">${s.index}</span>
+            <span>${esc(s.key || 'slot')} · ${esc(s.type)} · ${esc(s.ratio || '-')} · mulai ${s.startSec}s</span>
+          </div>`).join('')
+      : '';
+
+    const isXmlMode = Boolean(data.xmlMode);
 
     out.innerHTML = `
       <div class="detail-card">
@@ -198,31 +221,42 @@ async function fetchInfo() {
           <div class="detail-info">
             <h2>${esc(data.title || 'Tanpa judul')}</h2>
             <p>App: <strong>${esc(data.app || '-')}</strong> · Engine: <strong>${esc(data.engine || '-')}</strong></p>
-            <p>Tier: ${esc(data.tier || 'free')} · <a href="${esc(data.url || '#')}" target="_blank" rel="noopener">Buka halaman</a></p>
+            <p>Tier: ${esc(data.tier || 'free')}${data.url ? ` · <a href="${esc(data.url)}" target="_blank" rel="noopener">Buka halaman</a>` : ''}</p>
+            ${isXmlMode ? '<p style="color:#60a5fa;font-size:12px">Mode XML Alight Motion — siap dirender lokal via FFmpeg</p>' : ''}
             <div class="kv-grid">
-              <div class="kv"><div class="k">ID</div><div class="v">${esc(data.id)}</div></div>
+              <div class="kv"><div class="k">ID</div><div class="v">${esc(data.id || '-')}</div></div>
               <div class="kv"><div class="k">Rasio</div><div class="v">${esc(data.ratio || '-')}</div></div>
               <div class="kv"><div class="k">Resolusi</div><div class="v">${data.width || '-'}×${data.height || '-'}</div></div>
               <div class="kv"><div class="k">Durasi</div><div class="v">${data.duration_s ? data.duration_s + 's' : '-'}</div></div>
-              <div class="kv"><div class="k">Slot</div><div class="v">${data.slotCount ?? 0}</div></div>
+              <div class="kv"><div class="k">Slot</div><div class="v">${data.slotCount ?? slots.length}</div></div>
               <div class="kv"><div class="k">FPS</div><div class="v">${data.fps || '-'}</div></div>
             </div>
           </div>
         </div>
         ${slotsHtml ? `<div class="slot-list"><h3>Daftar Slot</h3>${slotsHtml}</div>` : ''}
-        <div style="margin-top:16px;display:flex;gap:8px">
+        <div style="margin-top:16px;display:flex;gap:8px;flex-wrap:wrap">
           <button class="btn btn-primary" id="info-to-export">Export dengan Template Ini</button>
+          ${isXmlMode ? '<button class="btn" id="info-to-xml">Buka di Editor XML</button>' : ''}
         </div>
       </div>
     `;
 
     $('#info-to-export')?.addEventListener('click', () => {
-      $('#export-id').value = data.id;
+      $('#export-id').value = input;
       switchTab('export');
       fetchExportInfo();
     });
+
+    $('#info-to-xml')?.addEventListener('click', () => {
+      $('#amxml-url').value = input;
+      switchTab('xml');
+      fetchAmXmlUrl();
+    });
   } catch (err) {
-    out.innerHTML = `<div class="result-error">${esc(err.message)}</div>`;
+    out.innerHTML = `
+      <div class="result-error">${esc(err.message)}</div>
+      ${err.data?.hint ? `<div class="info-box" style="margin-top:12px"><div class="info-box-title">Cara mengatasi</div><div style="font-size:12px;color:var(--text-2);line-height:1.7">${esc(err.data.hint)}</div></div>` : ''}
+    `;
   }
 }
 
@@ -243,7 +277,7 @@ function appendLog(box, msg) {
 }
 
 async function runCreate() {
-  const url = $('#create-input').value.trim();
+  const url = sanitizeTemplateInput($('#create-input').value);
   if (!url) return toast('URL wajib diisi', 'error');
 
   const logBox = $('#create-log');
@@ -261,6 +295,21 @@ async function runCreate() {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ url, pick: 1, timeout: 180 }),
     });
+
+    if (!res.ok) {
+      let msg = `HTTP ${res.status}`;
+      try {
+        const ct = (res.headers.get('content-type') || '').toLowerCase();
+        if (ct.includes('application/json')) {
+          const j = await res.json();
+          msg = j.error || msg;
+        } else {
+          const t = await res.text();
+          if (t) msg = t.slice(0, 400);
+        }
+      } catch {}
+      throw new Error(msg);
+    }
 
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
@@ -324,13 +373,14 @@ $('#create-input')?.addEventListener('keydown', (e) => {
 let exportDetails = null;
 
 async function fetchExportInfo() {
-  const input = $('#export-id').value.trim();
+  const input = sanitizeTemplateInput($('#export-id').value);
   const box = $('#export-template-info');
   if (!input) return toast('ID/URL template wajib diisi', 'error');
 
   box.innerHTML = '<div class="empty"><span class="spinner"></span>Mengambil info template…</div>';
   try {
-    const data = await api(`/api/info/${encodeURIComponent(input)}`);
+    // WAJIB query param — sama seperti fetchInfo
+    const data = await api(`/api/info?input=${encodeURIComponent(input)}`);
     exportDetails = data;
     box.innerHTML = `
       <div class="detail-header" style="margin-bottom:0">
@@ -339,12 +389,16 @@ async function fetchExportInfo() {
           <h2 style="font-size:15px">${esc(data.title || 'Tanpa judul')}</h2>
           <p>App: ${esc(data.app || '-')} · Engine: ${esc(data.engine || '-')}</p>
           <p>Slot: <strong>${data.slotCount ?? 0}</strong> · Rasio: ${esc(data.ratio || '-')}</p>
+          ${data.xmlMode ? '<p style="color:#60a5fa;font-size:11px">Mode XML lokal (FFmpeg)</p>' : ''}
         </div>
       </div>
     `;
   } catch (err) {
     exportDetails = null;
-    box.innerHTML = `<div class="result-error">${esc(err.message)}</div>`;
+    box.innerHTML = `
+      <div class="result-error">${esc(err.message)}</div>
+      ${err.data?.hint ? `<div class="info-box" style="margin-top:10px"><div style="font-size:12px;color:var(--text-2);line-height:1.6">${esc(err.data.hint)}</div></div>` : ''}
+    `;
   }
 }
 
@@ -362,7 +416,7 @@ $('#export-photos')?.addEventListener('change', (e) => {
 });
 
 async function runExport() {
-  const templateId = $('#export-id').value.trim();
+  const templateId = sanitizeTemplateInput($('#export-id').value);
   const files = [...($('#export-photos').files || [])];
   const logBox = $('#export-log');
   const out = $('#export-result');
@@ -372,7 +426,7 @@ async function runExport() {
 
   logBox.innerHTML = '';
   out.innerHTML = '';
-  appendLog(logBox, `Menyiapkan export template ${templateId} (${files.length} foto)…`);
+  appendLog(logBox, `Menyiapkan export template ${templateId.slice(0, 80)} (${files.length} foto)…`);
 
   const btn = $('#export-go');
   btn.disabled = true;
@@ -386,9 +440,31 @@ async function runExport() {
     files.forEach((f) => fd.append('photos', f));
 
     const res = await fetch('/api/export', { method: 'POST', body: fd });
+
+    // Cek HTTP status sebelum streaming NDJSON
+    if (!res.ok) {
+      let msg = `HTTP ${res.status}`;
+      let hint = null;
+      const ct = (res.headers.get('content-type') || '').toLowerCase();
+      try {
+        if (ct.includes('application/json')) {
+          const j = await res.json();
+          msg = j.error || j.message || msg;
+          hint = j.hint || null;
+        } else {
+          const t = await res.text();
+          if (t) msg = t.slice(0, 400);
+        }
+      } catch {}
+      const e = new Error(msg);
+      e.hint = hint;
+      throw e;
+    }
+
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
     let buf = '';
+    let gotDone = false;
 
     while (true) {
       const { done, value } = await reader.read();
@@ -401,16 +477,26 @@ async function runExport() {
         let ev;
         try { ev = JSON.parse(line); } catch { continue; }
         if (ev.type === 'log') appendLog(logBox, ev.msg);
-        else if (ev.type === 'error') throw new Error(ev.error);
+        else if (ev.type === 'error') {
+          const e = new Error(ev.error || 'Export gagal');
+          e.hint = ev.hint || null;
+          throw e;
+        }
         else if (ev.type === 'done') {
+          gotDone = true;
           appendLog(logBox, `Selesai: ${ev.result.fileName} (${formatBytes(ev.result.bytes)})`);
           renderVideoResult(out, ev.video, ev.result.fileName, ev.result);
         }
       }
     }
+
+    if (!gotDone) {
+      throw new Error('Server tidak mengirim hasil akhir (stream terputus). Coba lagi atau turunkan resolusi.');
+    }
   } catch (err) {
     appendLog(logBox, `ERROR: ${err.message}`);
-    out.innerHTML = `<div class="result-error">${esc(err.message)}</div>`;
+    out.innerHTML = `<div class="result-error">${esc(err.message)}</div>` +
+      (err.hint ? `<div class="info-box" style="margin-top:10px"><div style="font-size:12px;color:var(--text-2);line-height:1.6">${esc(err.hint)}</div></div>` : '');
   } finally {
     btn.disabled = false;
   }
@@ -493,9 +579,21 @@ async function uploadAmXmlFile() {
   $('#xml-editor-root').style.display = 'none';
 
   try {
+    // Baca teks XML di sisi client agar pasti ada saat export
+    const xmlText = await file.text();
+    const trimmed = xmlText.replace(/^\uFEFF/, '').trim();
+    if (!/^<\?xml/i.test(trimmed) && !/^<scene[\s>]/i.test(trimmed) && !/^<am-scene[\s>]/i.test(trimmed)) {
+      throw new Error('File bukan XML Alight Motion yang valid (harus diawali <?xml atau <scene>).');
+    }
+
     const fd = new FormData();
     fd.append('xml', file);
     const data = await api('/api/amxml/parse', { method: 'POST', body: fd });
+
+    // Pastikan rawXml tersedia (fallback ke teks yang kita baca sendiri)
+    if (!data.rawXml || !String(data.rawXml).trim()) data.rawXml = xmlText;
+    data.sourceName = data.sourceName || file.name;
+
     renderAmXmlResult(data);
     toast(`XML diparse: ${data.media?.length || 0} media, ${data.layerStats?.total || 0} layer`, 'success');
   } catch (err) {
@@ -504,9 +602,11 @@ async function uploadAmXmlFile() {
 }
 
 async function fetchAmXmlUrl() {
-  const url = $('#amxml-url').value.trim();
+  const rawUrl = $('#amxml-url').value.trim();
   const out = $('#amxml-result');
-  if (!url) return toast('URL wajib diisi', 'error');
+  if (!rawUrl) return toast('URL wajib diisi', 'error');
+
+  const url = sanitizeTemplateInput(rawUrl);
 
   out.innerHTML = '<div class="empty"><span class="spinner"></span>Mengambil XML dari URL…</div>';
   $('#xml-editor-root').style.display = 'none';
@@ -517,7 +617,21 @@ async function fetchAmXmlUrl() {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ url }),
     });
+
+    // Fallback rawXml jika server tidak menyertakan
+    if (data.mode === 'xml' && (!data.rawXml || !String(data.rawXml).trim())) {
+      try {
+        const direct = await fetch(url, { redirect: 'follow', mode: 'cors' });
+        if (direct.ok) {
+          const text = await direct.text();
+          if (/<\?xml|<scene[\s>]|<am-scene[\s>]/i.test(text)) data.rawXml = text;
+        }
+      } catch { /* abaikan, mungkin CORS */ }
+    }
+
+    data.sourceName = data.sourceName || 'fetched.xml';
     renderAmXmlResult(data);
+
     toast(
       data.mode === 'template'
         ? `Link AM diimpor sebagai template #${data.templateId}`
@@ -596,6 +710,20 @@ function renderAmXmlResult(data) {
         files.forEach((f) => fd.append('photos', f));
 
         const res = await fetch('/api/export', { method: 'POST', body: fd });
+        if (!res.ok) {
+          let msg = `HTTP ${res.status}`;
+          try {
+            const ct = (res.headers.get('content-type') || '').toLowerCase();
+            if (ct.includes('application/json')) {
+              const j = await res.json();
+              msg = j.error || msg;
+            } else {
+              const t = await res.text();
+              if (t) msg = t.slice(0, 300);
+            }
+          } catch {}
+          throw new Error(msg);
+        }
         const reader = res.body.getReader();
         const decoder = new TextDecoder();
         let buf = '';
@@ -666,6 +794,10 @@ function renderAmXmlResult(data) {
       ${mediaListHtml ? `<div class="slot-list"><h3>Media / Slot Terdeteksi</h3>${mediaListHtml}</div>` : ''}
     </div>
   `;
+
+  // Pastikan rawXml tersedia untuk export — fallback dari beberapa field
+  if (!data.rawXml && data.xml) data.rawXml = data.xml;
+  if (!data.rawXml && data.parsed?.rawXml) data.rawXml = data.parsed.rawXml;
 
   editorRoot.style.display = 'block';
   mountXmlEditor(data);
@@ -759,8 +891,8 @@ function mountXmlEditor(data) {
     scene,
     durationSec,
     mediaSlots,
-    photos: {},        // index -> File
-    images: {},        // index -> HTMLImageElement
+    photos: {},
+    images: {},
     objectUrls: {},
     audioFile: null,
     audioUrl: null,
@@ -785,7 +917,6 @@ function mountXmlEditor(data) {
   canvas.width = Math.max(120, Math.round(cw));
   canvas.height = Math.max(120, Math.round(ch));
 
-  // Render slot list
   const slotsList = $('#xml-slots-list');
   if (!mediaSlots.length) {
     slotsList.innerHTML = '<div class="hint">XML ini tidak memiliki media gambar. Anda tetap bisa menambah foto jika layer shape tersedia.</div>';
@@ -820,7 +951,6 @@ function mountXmlEditor(data) {
     }).join('');
   }
 
-  // Event pilih foto per slot
   $$('#xml-slots-list input[data-photo-input]').forEach((inp) => {
     inp.addEventListener('change', async (e) => {
       const idx = Number(inp.dataset.photoInput);
@@ -830,7 +960,6 @@ function mountXmlEditor(data) {
     });
   });
 
-  // Event ubah kontrol transform
   $$('#xml-slots-list input[data-ctrl]').forEach((inp) => {
     inp.addEventListener('input', () => {
       const idx = Number(inp.dataset.slot);
@@ -858,7 +987,6 @@ function mountXmlEditor(data) {
     });
   });
 
-  // Reset transform
   $$('[data-reset-slot]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const idx = Number(btn.dataset.resetSlot);
@@ -877,7 +1005,6 @@ function mountXmlEditor(data) {
           keyframes: {},
         },
       };
-      // Refresh UI angka
       const card = $(`.slot-editor[data-slot="${idx}"]`);
       if (card) {
         card.querySelector('[data-ctrl="start"]').value = '0.00';
@@ -893,7 +1020,6 @@ function mountXmlEditor(data) {
     });
   });
 
-  // Audio input
   $('#xml-audio-input')?.addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -911,7 +1037,6 @@ function mountXmlEditor(data) {
       $('#xml-audio-duration').textContent = formatDuration(state.audioEl.duration);
     });
 
-    // Waveform dummy visual
     const wave = $('#xml-audio-wave');
     if (wave) {
       const wctx = wave.getContext('2d');
@@ -947,7 +1072,6 @@ function mountXmlEditor(data) {
     }
   });
 
-  // Timeline & Playback
   const range = $('#xml-time-range');
   const timeLabel = $('#xml-time-label');
   const playBtn = $('#xml-play-btn');
@@ -997,10 +1121,8 @@ function mountXmlEditor(data) {
     if (state.playing) state.rafId = requestAnimationFrame(tickPreview);
   }
 
-  // Export tombol
   $('#xml-export-go')?.addEventListener('click', () => runXmlExport(state));
 
-  // Gambar frame awal
   drawXmlFrame(state, 0);
   updateTimelineUI();
 }
@@ -1087,7 +1209,6 @@ function drawXmlFrame(state, timeSec) {
   const sy = H / scene.height;
   const timeMs = timeSec * 1000;
 
-  // Background
   ctx.save();
   ctx.fillStyle = scene.bgcolor || '#000000';
   ctx.fillRect(0, 0, W, H);
@@ -1119,7 +1240,6 @@ function drawXmlFrame(state, timeSec) {
     const rotation = evalKeyframes(kfs.rotation, tr.rotation ?? 0, timeMs);
     const opacity = Math.max(0, Math.min(1, evalKeyframes(kfs.opacity, tr.opacity ?? 100, timeMs) / 100));
 
-    // Gambar foto diposisikan seperti layer AM: fit dalam scene
     const fitScale = Math.min(scene.width / img.naturalWidth, scene.height / img.naturalHeight);
     const drawW = img.naturalWidth * fitScale * scaleX * sx;
     const drawH = img.naturalHeight * fitScale * scaleY * sy;
@@ -1154,11 +1274,20 @@ async function runXmlExport(state) {
     return toast('Unggah minimal 1 foto pada slot terlebih dahulu', 'error');
   }
 
+  // Fallback rawXml: coba dari data.rawXml, data.xml, atau field parsed
+  let rawXml = state.data.rawXml || state.data.xml || '';
+  if (!rawXml && state.data.parsed?.rawXml) rawXml = state.data.parsed.rawXml;
+  if (!rawXml || !String(rawXml).trim()) {
+    prog.classList.remove('visible');
+    return toast('Konten XML tidak tersedia. Upload ulang file XML atau fetch ulang URL.', 'error', 5000);
+  }
+  state.data.rawXml = rawXml;
+
   btn.disabled = true;
 
   try {
     const fd = new FormData();
-    fd.append('xml', state.data.rawXml || '');
+    fd.append('xml', rawXml);
     fd.append('sourceName', state.data.sourceName || 'editor.xml');
     fd.append('res', $('#xml-export-res').value);
     fd.append('fps', $('#xml-export-fps').value);
@@ -1184,6 +1313,26 @@ async function runXmlExport(state) {
     appendLog(logBox, `Mengirim ${photoEntries.length} foto + XML ke server…`);
 
     const res = await fetch('/api/amxml/export', { method: 'POST', body: fd });
+
+    if (!res.ok) {
+      let msg = `HTTP ${res.status}`;
+      let hint = null;
+      try {
+        const ct = (res.headers.get('content-type') || '').toLowerCase();
+        if (ct.includes('application/json')) {
+          const j = await res.json();
+          msg = j.error || j.message || msg;
+          hint = j.hint || null;
+        } else {
+          const t = await res.text();
+          if (t) msg = t.slice(0, 400);
+        }
+      } catch {}
+      const e = new Error(msg);
+      e.hint = hint;
+      throw e;
+    }
+
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
     let buf = '';
@@ -1219,7 +1368,8 @@ async function runXmlExport(state) {
     }
   } catch (err) {
     appendLog(logBox, `ERROR: ${err.message}`);
-    out.innerHTML = `<div class="result-error">${esc(err.message)}</div>`;
+    out.innerHTML = `<div class="result-error">${esc(err.message)}</div>` +
+      (err.hint ? `<div class="info-box" style="margin-top:10px"><div style="font-size:12px;color:var(--text-2);line-height:1.6">${esc(err.hint)}</div></div>` : '');
     toast(err.message, 'error', 4000);
   } finally {
     btn.disabled = false;

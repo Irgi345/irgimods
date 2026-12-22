@@ -3,38 +3,97 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>irgxymods — Template Studio</title>
-  <meta name="description" content="Browse, import, edit, dan export template CapCut & Alight Motion" />
+  <meta name="theme-color" content="#08070c" />
+  <title>irgxymods — Luxe Template Studio</title>
+  <meta name="description" content="Studio premium: buat video dari template CapCut & Alight Motion. Upload XML, tempel link Alight Motion, render MP4." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/style.css" />
 </head>
 <body>
+  <!-- Ambient background -->
+  <div class="ambient" aria-hidden="true">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+    <div class="grain"></div>
+  </div>
+
   <header class="topbar">
     <div class="brand">
-      <span class="brand-mark">◆</span>
-      <span class="brand-name">irgxymods</span>
-      <span class="brand-version">v6.1</span>
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
+          <path d="M12 2 L22 12 L12 22 L2 12 Z" />
+          <path d="M12 7 L17 12 L12 17 L7 12 Z" fill="currentColor" opacity="0.35" />
+        </svg>
+      </span>
+      <div class="brand-text">
+        <span class="brand-name">irgxymods</span>
+        <span class="brand-tag">Luxe Template Studio</span>
+      </div>
+      <span class="brand-version">v6.4</span>
     </div>
-    <nav class="nav">
-      <button class="nav-btn active" data-tab="search">Cari</button>
-      <button class="nav-btn" data-tab="info">Detail</button>
-      <button class="nav-btn" data-tab="create">Import</button>
-      <button class="nav-btn" data-tab="export">Export</button>
-      <button class="nav-btn" data-tab="amxml">XML</button>
-      <button class="nav-btn" data-tab="diag">Status</button>
+    <nav class="nav" aria-label="Navigasi utama">
+      <button class="nav-btn active" data-tab="search">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+        <span>Cari</span>
+      </button>
+      <button class="nav-btn" data-tab="info">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
+        <span>Detail</span>
+      </button>
+      <button class="nav-btn" data-tab="create">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 21h14"/></svg>
+        <span>Import</span>
+      </button>
+      <button class="nav-btn" data-tab="export">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+        <span>Export</span>
+      </button>
+      <button class="nav-btn" data-tab="amxml">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m7 8-4 4 4 4M17 8l4 4-4 4M14 4l-4 16"/></svg>
+        <span>XML Studio</span>
+      </button>
+      <button class="nav-btn" data-tab="diag">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+        <span>Status</span>
+      </button>
     </nav>
   </header>
 
   <main class="container">
-    <!-- SEARCH -->
+
+    <!-- ═══ SEARCH ═══ -->
     <section class="tab-panel active" id="panel-search">
       <div class="page-head">
+        <div class="eyebrow">Katalog Premium</div>
         <h1 class="page-title">Cari Template</h1>
-        <p class="page-subtitle">CapCut dan Alight Motion dari katalog templateviral.web.id</p>
+        <p class="page-subtitle">Jelajahi koleksi CapCut &amp; Alight Motion siap pakai dari katalog templateviral.web.id</p>
       </div>
+
+      <div class="stat-strip">
+        <div class="stat">
+          <div class="stat-value">XML</div>
+          <div class="stat-label">Alight Motion Native</div>
+        </div>
+        <div class="stat">
+          <div class="stat-value">MP4</div>
+          <div class="stat-label">HD Render Lokal</div>
+        </div>
+        <div class="stat">
+          <div class="stat-value">Free</div>
+          <div class="stat-label">Tanpa Login</div>
+        </div>
+      </div>
+
       <div class="search-bar">
-        <input type="text" id="search-input" placeholder="Kata kunci" />
+        <div class="field-with-icon">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+          <input type="text" id="search-input" placeholder="Cari template, misal: love, aesthetic, slideshow…" />
+        </div>
         <select id="search-app">
-          <option value="">Semua app</option>
+          <option value="">Semua App</option>
           <option value="capcut">CapCut</option>
           <option value="alight-motion">Alight Motion</option>
         </select>
@@ -42,45 +101,56 @@
           <option value="semua">Semua</option>
           <option value="saya">Tersimpan</option>
         </select>
-        <button id="search-btn" class="btn btn-primary">Cari</button>
+        <button id="search-btn" class="btn btn-primary">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+          Cari
+        </button>
       </div>
       <div id="search-meta" class="meta"></div>
       <div id="search-results" class="grid"></div>
       <div class="pager">
-        <button id="prev-page" class="btn" disabled>Sebelumnya</button>
+        <button id="prev-page" class="btn" disabled>← Sebelumnya</button>
         <span id="page-info" class="pager-info">Halaman 1</span>
-        <button id="next-page" class="btn" disabled>Berikutnya</button>
+        <button id="next-page" class="btn" disabled>Berikutnya →</button>
       </div>
     </section>
 
-    <!-- INFO -->
+    <!-- ═══ INFO / DETAIL ═══ -->
     <section class="tab-panel" id="panel-info">
       <div class="page-head">
+        <div class="eyebrow">Inspector</div>
         <h1 class="page-title">Detail Template</h1>
-        <p class="page-subtitle">Masukkan ID atau URL template</p>
+        <p class="page-subtitle">Masukkan ID TemplateViral, URL share Alight Motion, link Google Drive, atau URL XML langsung.</p>
       </div>
       <div class="input-row">
-        <input type="text" id="info-input" placeholder="ID atau URL template" />
+        <div class="field-with-icon">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+          <input type="text" id="info-input" placeholder="ID template / URL Alight Motion / Link XML / Google Drive" />
+        </div>
         <button id="info-btn" class="btn btn-primary">Lihat</button>
       </div>
       <div id="info-result"></div>
     </section>
 
-    <!-- CREATE -->
+    <!-- ═══ CREATE / IMPORT ═══ -->
     <section class="tab-panel" id="panel-create">
       <div class="page-head">
+        <div class="eyebrow">Importer</div>
         <h1 class="page-title">Import Template</h1>
         <p class="page-subtitle">CapCut · Alight Motion · TikTok · YouTube</p>
       </div>
       <div class="input-row">
-        <input type="text" id="create-input" placeholder="https://www.capcut.com/template-detail/… atau alight.link/…" />
+        <div class="field-with-icon">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+          <input type="text" id="create-input" placeholder="https://www.capcut.com/template-detail/… atau alight.link/…" />
+        </div>
         <button id="create-btn" class="btn btn-primary">Import</button>
       </div>
       <div class="info-box">
         <div class="info-box-title">Format yang didukung</div>
         <ul class="info-list">
           <li><code>capcut.com/template-detail/7123456789012345678</code></li>
-          <li><code>alight.link/abc123</code> · <code>alightcreative.com/share/…</code></li>
+          <li><code>alight.link/abc123</code> · <code>alightcreative.com/am/share/…</code></li>
           <li><code>vt.tiktok.com/…</code> · <code>youtu.be/…</code></li>
         </ul>
       </div>
@@ -88,21 +158,23 @@
       <div id="create-result"></div>
     </section>
 
-    <!-- EXPORT -->
+    <!-- ═══ EXPORT ═══ -->
     <section class="tab-panel" id="panel-export">
       <div class="page-head">
+        <div class="eyebrow">Renderer</div>
         <h1 class="page-title">Export Video</h1>
-        <p class="page-subtitle">Render MP4 dari template dan foto Anda</p>
+        <p class="page-subtitle">Render MP4 dari template CapCut, link Alight Motion, link XML, atau Google Drive.</p>
       </div>
       <div class="steps">
         <div class="step-box">
-          <div class="step-head"><span class="step-num">1</span><span class="step-title">Template</span></div>
+          <div class="step-head"><span class="step-num">1</span><span class="step-title">Template / Referensi</span></div>
           <div class="input-row">
-            <input type="text" id="export-id" placeholder="ID atau URL template" />
+            <input type="text" id="export-id" placeholder="ID template / URL Alight Motion / Link XML / Google Drive" />
             <button id="export-fetch" class="btn">Ambil Info</button>
           </div>
           <div id="export-template-info" class="info-card"></div>
         </div>
+
         <div class="step-box">
           <div class="step-head"><span class="step-num">2</span><span class="step-title">Foto</span></div>
           <p class="hint">Pilih foto sesuai jumlah slot, dalam urutan slot 1, 2, dst.</p>
@@ -111,6 +183,7 @@
             <div id="export-photo-list"></div>
           </div>
         </div>
+
         <div class="step-box">
           <div class="step-head"><span class="step-num">3</span><span class="step-title">Pengaturan</span></div>
           <div class="settings-grid">
@@ -139,11 +212,30 @@
       <div id="export-result"></div>
     </section>
 
-    <!-- AM XML -->
+    <!-- ═══ ALIGHT MOTION XML STUDIO ═══ -->
     <section class="tab-panel" id="panel-amxml">
       <div class="page-head">
-        <h1 class="page-title">Alight Motion XML</h1>
-        <p class="page-subtitle">Upload XML atau link → edit foto → tambah audio → export video</p>
+        <div class="eyebrow">Alight Motion Engine</div>
+        <h1 class="page-title">Alight Motion XML Studio</h1>
+        <p class="page-subtitle">Tiga cara membuat video dari Alight Motion — upload file XML, tempel link XML, atau tempel link share Alight Motion.</p>
+      </div>
+
+      <div class="method-strip">
+        <div class="method">
+          <div class="method-icon">📁</div>
+          <div class="method-title">Upload File XML</div>
+          <div class="method-desc">Dari Alight Motion → Export → XML</div>
+        </div>
+        <div class="method">
+          <div class="method-icon">🔗</div>
+          <div class="method-title">Link XML / Drive</div>
+          <div class="method-desc">URL .xml langsung atau Google Drive publik</div>
+        </div>
+        <div class="method">
+          <div class="method-icon">✨</div>
+          <div class="method-title">Link Alight Motion</div>
+          <div class="method-desc">alight.link atau alightcreative.com/am/share/…</div>
+        </div>
       </div>
 
       <div class="step-box">
@@ -156,9 +248,9 @@
       </div>
 
       <div class="step-box">
-        <div class="step-head"><span class="step-num">B</span><span class="step-title">Link XML / Google Drive / Link AM</span></div>
+        <div class="step-head"><span class="step-num">B</span><span class="step-title">Link XML / Google Drive / Link Alight Motion</span></div>
         <div class="input-row">
-          <input type="text" id="amxml-url" placeholder="https://drive.google.com/file/d/… atau https://alight.link/… atau https://…/scene.xml" />
+          <input type="text" id="amxml-url" placeholder="https://alightcreative.com/am/share/… atau https://alight.link/… atau https://drive.google.com/… atau URL .xml" />
           <button id="amxml-fetch-btn" class="btn">Fetch</button>
         </div>
         <p class="hint">Mendukung URL XML langsung, Google Drive publik, alight.link, alightcreative.com/am/share, dan link template AM.</p>
@@ -168,11 +260,12 @@
       <div id="xml-editor-root" style="display:none"></div>
     </section>
 
-    <!-- DIAGNOSTIC -->
+    <!-- ═══ STATUS ═══ -->
     <section class="tab-panel" id="panel-diag">
       <div class="page-head">
-        <h1 class="page-title">Status</h1>
-        <p class="page-subtitle">Cek koneksi ke server dan environment</p>
+        <div class="eyebrow">Diagnostics</div>
+        <h1 class="page-title">Status Server</h1>
+        <p class="page-subtitle">Cek koneksi ke API, environment, dan kesiapan FFmpeg.</p>
       </div>
       <button id="diag-btn" class="btn btn-primary">Jalankan Pengecekan</button>
       <div id="diag-result" class="diag-result"></div>
