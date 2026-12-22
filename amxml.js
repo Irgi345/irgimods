@@ -10,12 +10,16 @@ try { LibsXml = require('@libs/xml'); } catch {}
 
 const ARRAY_TAGS = new Set([
   'media', 'shape', 'text', 'embedScene', 'null', 'solid', 'precomp',
-  'property', 'keyframe', 'kf', 'fill', 'stroke', 'effect', 'blendMode', 'layer'
+  'property', 'keyframe', 'kf', 'fill', 'stroke', 'effect', 'blendMode', 'layer',
+  'image', 'video', 'audio', 'group', 'transform', 'camera'
 ]);
 
-const SHAPE_TAGS = ['shape', 'text', 'null', 'solid', 'precomp', 'embedScene'];
+const SHAPE_TAGS = ['shape', 'text', 'null', 'solid', 'precomp', 'embedScene', 'image', 'video'];
 
-// ─── XML parsing ──────────────────────────────────────────────────
+// ═══════════════════════════════════════════════════════════════════
+// XML PARSING — Diadaptasi dari bevy_alight_motion (quick-xml)
+// ═══════════════════════════════════════════════════════════════════
+
 function parseXmlDocument(xmlString) {
   const str = String(xmlString || '').replace(/^\uFEFF/, '').trim();
   if (!str) throw new Error('XML kosong.');
@@ -23,7 +27,6 @@ function parseXmlDocument(xmlString) {
     throw new Error('Konten bukan XML valid (harus dimulai dengan tag pembuka).');
   }
 
-  // 1) fast-xml-parser
   if (FastXmlParser && FastXmlParser.XMLParser) {
     try {
       const parser = new FastXmlParser.XMLParser({
@@ -40,7 +43,6 @@ function parseXmlDocument(xmlString) {
     } catch {}
   }
 
-  // 2) @libs/xml fallback
   if (LibsXml) {
     try {
       const XMLObj = LibsXml.XML || LibsXml;
@@ -61,7 +63,6 @@ function parseXmlDocument(xmlString) {
 function pickRoot(parsed) {
   if (!parsed || typeof parsed !== 'object') return null;
 
-  // Direct scene
   for (const key of ['scene', 'am-scene', 'amScene']) {
     const v = parsed[key];
     if (v) {
@@ -70,7 +71,6 @@ function pickRoot(parsed) {
     }
   }
 
-  // Wrapped in <project><scene>
   const proj = toArray(parsed.project)[0];
   if (proj && typeof proj === 'object') {
     for (const key of ['scene', 'am-scene', 'amScene']) {
@@ -82,7 +82,6 @@ function pickRoot(parsed) {
     }
   }
 
-  // Fallback: any object with width/height
   for (const [k, v] of Object.entries(parsed)) {
     if (k.startsWith('?') || k.startsWith('@_') || k === '#text') continue;
     const first = Array.isArray(v) ? v[0] : v;
@@ -91,7 +90,10 @@ function pickRoot(parsed) {
   return null;
 }
 
-// ─── Public API ───────────────────────────────────────────────────
+// ═══════════════════════════════════════════════════════════════════
+// PUBLIC API
+// ═══════════════════════════════════════════════════════════════════
+
 function parseAmXmlFile(filePath) {
   const raw = fs.readFileSync(filePath, 'utf8');
   return parseAmXmlString(raw, path.basename(filePath));
@@ -116,6 +118,7 @@ function parseAmXmlString(xmlString, sourceName = 'upload.xml') {
   const sceneH = positiveNum(scene.height, 1920);
   const totalTimeMs = Math.max(0, positiveNum(scene.totalTime, 0));
   const fps = positiveNum(scene.fps, 30);
+  const bgcolor = attr(scene, 'bgcolor') || '#000000';
 
   const shapes = findAllShapes(scene);
   const mediaList = collectMedia(scene);
@@ -162,7 +165,8 @@ function parseAmXmlString(xmlString, sourceName = 'upload.xml') {
     shape: shapes.filter((l) => l.tag === 'shape').length,
     text: shapes.filter((l) => l.tag === 'text').length,
     embedScene: shapes.filter((l) => l.tag === 'embedScene').length,
-    other: shapes.filter((l) => !['shape', 'text', 'embedScene'].includes(l.tag)).length,
+    precomp: shapes.filter((l) => l.tag === 'precomp').length,
+    other: shapes.filter((l) => !['shape', 'text', 'embedScene', 'precomp'].includes(l.tag)).length,
     withKeyframes: shapes.filter((l) => (l.keyframeCount || 0) > 0).length,
   };
 
@@ -172,6 +176,7 @@ function parseAmXmlString(xmlString, sourceName = 'upload.xml') {
     sourceName,
     rawXml,
     parsedAt: new Date().toISOString(),
+    parser: doc.parser,
     scene: {
       title: attr(scene, 'title') || '(tanpa judul)',
       width: sceneW,
@@ -182,7 +187,7 @@ function parseAmXmlString(xmlString, sourceName = 'upload.xml') {
       fps,
       totalTimeMs,
       durationSec: totalTimeMs > 0 ? totalTimeMs / 1000 : 5,
-      bgcolor: attr(scene, 'bgcolor') || '#000000',
+      bgcolor,
       amver: scene.amver !== undefined ? Number(scene.amver) : null,
       am: attr(scene, 'am') || null,
       platform: attr(scene, 'amplatform') || null,
@@ -196,11 +201,15 @@ function parseAmXmlString(xmlString, sourceName = 'upload.xml') {
   };
 }
 
-// ─── Layer building ───────────────────────────────────────────────
+// ═══════════════════════════════════════════════════════════════════
+// LAYER BUILDING — dengan koordinat AM top-left origin
+// ═══════════════════════════════════════════════════════════════════
+
 function buildLayer(shape, sceneW, sceneH, totalTimeMs) {
   const startMs = numAttr(shape, 'startTime', 0);
   const rawEnd = numAttr(shape, 'endTime', 0);
   const endMs = rawEnd > 0 ? rawEnd : (totalTimeMs > 0 ? totalTimeMs : startMs + 5000);
+
   return {
     id: attr(shape, 'id') || null,
     label: attr(shape, 'label') || null,
@@ -208,18 +217,23 @@ function buildLayer(shape, sceneW, sceneH, totalTimeMs) {
     startTimeMs: startMs,
     endTimeMs: endMs,
     transform: extractTransform(shape, sceneW, sceneH),
+    isPrecomp: shape.tag === 'precomp' || shape.tag === 'embedScene',
+    ref: attr(shape, 'ref') || attr(shape, 'src') || null,
   };
 }
 
-// ─── Find shape for media ─────────────────────────────────────────
+// ═══════════════════════════════════════════════════════════════════
+// FIND SHAPE FOR MEDIA — 4-pass deep search
+// ═══════════════════════════════════════════════════════════════════
+
 function findShapeForMedia(shapes, { id, uri, filename, index }) {
   const idStr = String(id ?? '').trim();
   const uriStr = String(uri ?? '').trim();
   const fnStr = String(filename ?? '').trim();
 
-  // Pass 1: direct shape attributes
+  // Pass 1: direct attributes
   for (const shape of shapes) {
-    for (const key of ['string', 'src', 'media', 'uri']) {
+    for (const key of ['string', 'src', 'media', 'uri', 'ref']) {
       const v = attr(shape, key);
       if (!v) continue;
       const s = String(v).trim();
@@ -236,14 +250,14 @@ function findShapeForMedia(shapes, { id, uri, filename, index }) {
     if (deepSearchMediaRef(shape.property, idStr, uriStr, fnStr)) return shape;
   }
 
-  // Pass 3: fallback by fillType
+  // Pass 3: fillType match
   const mediaShapes = shapes.filter((sh) => {
     const ft = String(attr(sh, 'fillType') || '').toLowerCase();
-    return ft === 'media' || ft === 'image' || ft === 'video' || ft === 'picture';
+    return ft === 'media' || ft === 'image' || ft === 'video' || ft === 'picture' || ft === 'bitmap';
   });
   if (mediaShapes[index]) return mediaShapes[index];
 
-  // Pass 4: any shape at index
+  // Pass 4: shape fallback
   const shapeShapes = shapes.filter((sh) => sh.tag === 'shape');
   if (shapeShapes[index]) return shapeShapes[index];
 
@@ -251,12 +265,12 @@ function findShapeForMedia(shapes, { id, uri, filename, index }) {
 }
 
 function deepSearchMediaRef(node, mediaId, mediaUri, mediaFilename, depth = 0) {
-  if (depth > 10 || !node || typeof node !== 'object') return false;
+  if (depth > 12 || !node || typeof node !== 'object') return false;
   if (Array.isArray(node)) {
     return node.some((n) => deepSearchMediaRef(n, mediaId, mediaUri, mediaFilename, depth + 1));
   }
 
-  for (const key of ['value', 'string', 'src']) {
+  for (const key of ['value', 'string', 'src', 'ref']) {
     const v = attr(node, key);
     if (v === undefined || v === null) continue;
     const s = String(v).trim();
@@ -273,7 +287,10 @@ function deepSearchMediaRef(node, mediaId, mediaUri, mediaFilename, depth = 0) {
   return false;
 }
 
-// ─── Transform extraction ─────────────────────────────────────────
+// ═══════════════════════════════════════════════════════════════════
+// TRANSFORM EXTRACTION — adaptasi dari bevy_alight_motion AmTransform
+// ═══════════════════════════════════════════════════════════════════
+
 function extractTransform(shape, sceneW, sceneH) {
   const base = {
     x: sceneW / 2,
@@ -282,7 +299,9 @@ function extractTransform(shape, sceneW, sceneH) {
     scaleY: 100,
     rotation: 0,
     opacity: 100,
+    pivot: { x: 0, y: 0 },
     keyframes: { location: [], scale: [], rotation: [], opacity: [] },
+    easing: null,
   };
 
   const props = toArray(shape.property);
@@ -305,6 +324,7 @@ function extractTransform(shape, sceneW, sceneH) {
       if (a !== undefined) base.x = a;
       if (b !== undefined) base.y = b;
     }
+    if (kfs.length && kfs[0].easing) base.easing = kfs[0].easing;
   }
 
   // Scale
@@ -345,30 +365,60 @@ function extractTransform(shape, sceneW, sceneH) {
     }
   }
 
+  // Pivot
+  const pivotProp = findProp('pivot');
+  if (pivotProp) {
+    const v = stringifyAttr(pivotProp, 'value');
+    if (v) {
+      const [px, py] = parsePair(v);
+      if (px !== undefined) base.pivot.x = px;
+      if (py !== undefined) base.pivot.y = py;
+    }
+  }
+
   return base;
 }
+
+// ═══════════════════════════════════════════════════════════════════
+// KEYFRAMES — dengan dukungan penuh bevy_alight_motion Easing
+// ═══════════════════════════════════════════════════════════════════
 
 function extractKeyframes(prop) {
   const kfArr = toArray(prop?.keyframe);
   const raw = kfArr.length ? kfArr : toArray(prop?.kf);
   const kfs = [];
+
   for (const kf of raw) {
     if (!kf || typeof kf !== 'object') continue;
     const t = numAttr(kf, 't', 0);
     const v = attr(kf, 'v');
     if (v === undefined || v === null) continue;
+
     const k = { t, v: String(v) };
+
+    // Easing: teks seperti "cubic-bezier(0.25,0.1,0.25,1)" atau "step" atau "bounce"
+    const easing = attr(kf, 'e') || attr(kf, 'easing');
+    if (easing !== undefined) k.easing = String(easing);
+
+    // Curve handle (jika ada)
     const c = attr(kf, 'c');
     if (c !== undefined) k.c = String(c);
-    const e = attr(kf, 'e');
-    if (e !== undefined) k.e = String(e);
+
+    // Step parameter
+    const s = attr(kf, 's');
+    if (s !== undefined) k.s = String(s);
+
     kfs.push(k);
   }
+
   kfs.sort((a, b) => a.t - b.t);
   return kfs;
 }
 
-// ─── Shape collection ─────────────────────────────────────────────
+// ═══════════════════════════════════════════════════════════════════
+// SHAPE COLLECTION — general walk (menangkap nested layer/group)
+// ═══════════════════════════════════════════════════════════════════
+
 function findAllShapes(scene) {
   const shapes = [];
   walkNode(scene, 'scene', 0, shapes);
@@ -376,7 +426,7 @@ function findAllShapes(scene) {
 }
 
 function walkNode(node, tagName, depth, shapes) {
-  if (depth > 30) return;
+  if (depth > 35) return;
 
   if (typeof node === 'string') {
     if (tagName && SHAPE_TAGS.includes(tagName)) {
@@ -414,6 +464,7 @@ function makeShapeRecord(tag, node, depth) {
     property: node.property || null,
     keyframeCount: countKeyframes(node),
     depth,
+    ref: attr(node, 'ref') || attr(node, 'src') || null,
   };
 }
 
@@ -443,7 +494,10 @@ function countKeyframes(node) {
   return count;
 }
 
-// ─── Media collection (from scene OR scene.project) ───────────────
+// ═══════════════════════════════════════════════════════════════════
+// MEDIA COLLECTION
+// ═══════════════════════════════════════════════════════════════════
+
 function collectMedia(scene) {
   const found = [];
   for (const m of toArray(scene.media)) found.push(m);
@@ -455,7 +509,10 @@ function collectMedia(scene) {
   return found;
 }
 
-// ─── Helpers ──────────────────────────────────────────────────────
+// ═══════════════════════════════════════════════════════════════════
+// HELPERS
+// ═══════════════════════════════════════════════════════════════════
+
 function attr(obj, key) {
   if (!obj || typeof obj !== 'object') return undefined;
   let v = obj[key] !== undefined ? obj[key] : obj[`@_${key}`];
