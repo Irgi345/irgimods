@@ -1,4 +1,4 @@
-sync function fetchAmXmlUrl() {
+async function fetchAmXmlUrl() {
   const url = $('#amxml-url').value.trim();
   if (!url) return toast('URL wajib diisi', 'error');
 
