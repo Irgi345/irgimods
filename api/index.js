@@ -21,4 +21,6 @@ app.use((req, res, next) => {
   next();
 });
 
-module.exports = app;
+'use strict';
+
+module.exports = require('../server');
