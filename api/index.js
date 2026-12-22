@@ -2,15 +2,6 @@
 
 const app = require('../server');
 
-app.use((req, res, next) => {
-  const isStatic = /\.(css|js|png|jpg|jpeg|svg|ico|webp|woff2?|ttf|map)$/i.test(req.url);
-  const hasApiPrefix = req.url.startsWith('/api') || req.url === '/api';
-
-  if (!isStatic && !hasApiPrefix) {
-    req.url = '/api' + (req.url.startsWith('/') ? req.url : '/' + req.url);
-    req.originalUrl = req.url;
-  }
-  next();
-});
-
+// Tidak perlu middleware normalisasi URL yang rumit.
+// Vercel sudah menangani routing statis vs dinamis.
 module.exports = app;
