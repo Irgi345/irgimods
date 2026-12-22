@@ -1121,9 +1121,9 @@ if (require.main === module) {
     console.log(`═══════════════════════════════════════════════════════\n`);
   });
 
-  process.on('SIGTERM', () => {
-    log('shutdown', 'Menerima SIGTERM, keluar bersih…');
-    process.exit(0);
+  if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`Server running at http://localhost:${PORT}`);
   });
 }
 
