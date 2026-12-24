@@ -1,1 +1,958 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="IRGXYMODS — Alight Motion Premium activation via magic link. One click, no password, no hassle.">
+  <meta name="theme-color" content="#0a0a0b">
+  <title>IRGXYMODS — Alight Motion Premium Activation</title>
+  <link rel="preload" href="/style.css" as="style">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
 
+  <!-- ============ NAVBAR ============ -->
+  <nav class="navbar" id="navbar">
+    <div class="nav-inner">
+      <a href="#home" class="logo" aria-label="IRGXYMODS home">
+        <span class="logo-dot" aria-hidden="true"></span>
+        <span class="logo-irgxy">IRGXY</span><span class="logo-mods">MODS</span>
+      </a>
+
+      <div class="nav-links" id="navLinks">
+        <a href="#home"     class="nav-link active">Home</a>
+        <a href="#features" class="nav-link">Features</a>
+        <a href="#auto"     class="nav-link">Auto</a>
+        <a href="#manual"   class="nav-link">Manual</a>
+        <a href="#status"   class="nav-link">Status</a>
+        <a href="#docs"     class="nav-link">Docs</a>
+      </div>
+
+      <div class="nav-right">
+        <div class="status-pill" id="statusPill" aria-live="polite">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span class="status-text">CHECKING</span>
+        </div>
+        <a href="#auto" class="nav-cta">Get Started</a>
+        <button class="hamburger" id="hamburger" aria-label="Open menu" aria-expanded="false">
+          <span></span><span></span><span></span>
+        </button>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Mobile Drawer -->
+  <div class="drawer-backdrop" id="drawerBackdrop"></div>
+  <aside class="drawer" id="drawer" aria-hidden="true">
+    <a href="#home"     class="drawer-link">Home</a>
+    <a href="#features" class="drawer-link">Features</a>
+    <a href="#auto"     class="drawer-link">Auto</a>
+    <a href="#manual"   class="drawer-link">Manual</a>
+    <a href="#status"   class="drawer-link">Status</a>
+    <a href="#docs"     class="drawer-link">Docs</a>
+  </aside>
+
+  <!-- ============ HERO ============ -->
+  <section class="hero" id="home">
+    <div class="hero-bg" aria-hidden="true">
+      <div class="blob blob-1" data-parallax="0.025"></div>
+      <div class="blob blob-2" data-parallax="-0.035"></div>
+      <div class="blob blob-3" data-parallax="0.015"></div>
+      <div class="grid-overlay"></div>
+    </div>
+
+    <div class="hero-content">
+      <div class="badge">
+        <span class="badge-shimmer">◈ OFFICIAL ACTIVATION SERVICE ◈</span>
+      </div>
+
+      <h1 class="hero-title">
+        <span class="word">Alight</span>
+        <span class="word">Motion</span>
+        <span class="word accent">Premium</span>
+      </h1>
+
+      <p class="hero-sub">Instant activation via magic link. One click, no password, no hassle.</p>
+
+      <div class="hero-cta">
+        <a href="#auto"   class="btn btn-primary btn-lg">▶ Auto Activate</a>
+        <a href="#manual" class="btn btn-secondary btn-lg">⟨ Manual Mode ⟩</a>
+      </div>
+
+      <div class="hero-stats">
+        <div class="stat-card">
+          <div class="stat-label">Total Activations</div>
+          <div class="stat-value" id="statTotal">0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Today</div>
+          <div class="stat-value" id="statToday">0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Uptime</div>
+          <div class="stat-value" id="statUptime">00:00:00</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ FEATURES ============ -->
+  <section class="section" id="features">
+    <div class="container">
+      <div class="section-head">
+        <span class="section-tag">// FEATURES</span>
+        <h2 class="section-title">Built for speed &amp; control</h2>
+      </div>
+
+      <div class="features-grid">
+        <div class="feature-card" data-reveal>
+          <div class="feature-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/>
+            </svg>
+          </div>
+          <h3>One-Click Auto</h3>
+          <p>Generate email, send link, verify, premium active — automatically.</p>
+        </div>
+
+        <div class="feature-card" data-reveal>
+          <div class="feature-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3"/>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+            </svg>
+          </div>
+          <h3>Manual Control</h3>
+          <p>Full control: your own email &amp; link, step by step.</p>
+        </div>
+
+        <div class="feature-card" data-reveal>
+          <div class="feature-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="4" y="11" width="16" height="10" rx="2"/>
+              <path d="M8 11V7a4 4 0 0 1 8 0v4"/>
+              <circle cx="12" cy="16" r="1.5" fill="currentColor"/>
+            </svg>
+          </div>
+          <h3>Private &amp; Secure</h3>
+          <p>Temp mail auto-deleted. No persistent data stored.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ AUTO MODE ============ -->
+  <section class="section" id="auto">
+    <div class="container">
+      <div class="section-head">
+        <span class="section-tag">// AUTO ACTIVATE</span>
+        <h2 class="section-title">Zero-touch premium</h2>
+      </div>
+
+      <div class="auto-panel" data-reveal>
+        <span class="corner tl" aria-hidden="true"></span>
+        <span class="corner tr" aria-hidden="true"></span>
+        <span class="corner bl" aria-hidden="true"></span>
+        <span class="corner br" aria-hidden="true"></span>
+
+        <div class="auto-head">
+          <h3 class="auto-title">
+            <span class="bolt" aria-hidden="true">⚡</span> Auto Premium
+          </h3>
+          <p class="auto-desc">
+            One click: create temp email → send magic link → pull from inbox → verify → premium active.
+          </p>
+        </div>
+
+        <button class="btn btn-primary btn-xl auto-btn" id="autoBtn" aria-label="Run automatic activation">
+          ▶ RUN AUTOMATICALLY
+        </button>
+
+        <div class="auto-progress hide" id="autoProgress">
+          <div class="terminal" id="autoLog" role="log" aria-live="polite" aria-atomic="false"></div>
+        </div>
+
+        <div class="result-card hide" id="autoResult">
+          <div class="result-head">
+            <span class="result-check" aria-hidden="true">✓</span> PREMIUM ACTIVE
+          </div>
+          <div class="kv-grid">
+            <div class="kv-row"><span class="kv-key">email</span><span class="kv-val" id="arEmail">—</span></div>
+            <div class="kv-row"><span class="kv-key">uid</span><span class="kv-val" id="arUid">—</span></div>
+            <div class="kv-row"><span class="kv-key">order</span><span class="kv-val" id="arOrder">—</span></div>
+            <div class="kv-row"><span class="kv-key">valid until</span><span class="kv-val" id="arValid">—</span></div>
+          </div>
+          <div class="token-box">
+            <div class="token-label">ID TOKEN</div>
+            <div class="token-value" id="arToken">—</div>
+            <div class="token-actions">
+              <button class="btn btn-secondary btn-sm" id="arCopy" data-copy-target="arToken">Copy Token</button>
+              <button class="btn btn-secondary btn-sm" id="arAgain">Run Again</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ MANUAL MODE ============ -->
+  <section class="section" id="manual">
+    <div class="container">
+      <div class="section-head">
+        <span class="section-tag">// MANUAL MODE</span>
+        <h2 class="section-title">Step-by-step activation</h2>
+      </div>
+
+      <div class="stepper" id="stepper">
+        <div class="step-item active" data-step="1"><span class="step-num">01</span> Email</div>
+        <div class="step-item" data-step="2"><span class="step-num">02</span> Link</div>
+        <div class="step-item" data-step="3"><span class="step-num">03</span> Done</div>
+      </div>
+
+      <!-- Step 1 -->
+      <div class="manual-panel" id="step1" data-reveal>
+        <h3 class="panel-title">Enter your email</h3>
+        <p class="panel-hint">We'll send a magic link. No password needed.</p>
+        <label class="field-label" for="emailInput">Email address</label>
+        <input class="field-input" id="emailInput" type="email" placeholder="name@email.com" autocomplete="email" inputmode="email">
+        <button class="btn btn-primary" id="sendLinkBtn">Send Link →</button>
+        <div class="msg" id="msg1" role="status" aria-live="polite"></div>
+      </div>
+
+      <!-- Step 2 -->
+      <div class="manual-panel hide" id="step2">
+        <h3 class="panel-title">Paste the link</h3>
+        <p class="panel-hint">
+          Link sent to <span class="highlight" id="sentEmail">—</span>. Copy from your email and paste here.
+        </p>
+        <label class="field-label" for="linkInput">Verification link or oobCode</label>
+        <input class="field-input" id="linkInput" type="text" placeholder="https://... or oobCode" autocomplete="off" spellcheck="false">
+        <div class="btn-row">
+          <button class="btn btn-secondary" id="backBtn">← Back</button>
+          <button class="btn btn-primary" id="verifyBtn">Verify →</button>
+        </div>
+        <div class="msg" id="msg2" role="status" aria-live="polite"></div>
+      </div>
+
+      <!-- Step 3 -->
+      <div class="manual-panel hide" id="step3">
+        <div class="result-card">
+          <div class="result-head">
+            <span class="result-check" aria-hidden="true">✓</span> PREMIUM ACTIVE
+          </div>
+          <div class="kv-grid">
+            <div class="kv-row"><span class="kv-key">email</span><span class="kv-val" id="mrEmail">—</span></div>
+            <div class="kv-row"><span class="kv-key">uid</span><span class="kv-val" id="mrUid">—</span></div>
+            <div class="kv-row"><span class="kv-key">order</span><span class="kv-val" id="mrOrder">—</span></div>
+            <div class="kv-row"><span class="kv-key">valid until</span><span class="kv-val" id="mrValid">—</span></div>
+          </div>
+          <div class="token-box">
+            <div class="token-label">ID TOKEN</div>
+            <div class="token-value" id="mrToken">—</div>
+            <div class="token-actions">
+              <button class="btn btn-secondary btn-sm" id="mrCopy" data-copy-target="mrToken">Copy Token</button>
+              <button class="btn btn-secondary btn-sm" id="mrAgain">Activate Another</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ API STATUS ============ -->
+  <section class="section" id="status">
+    <div class="container">
+      <div class="section-head">
+        <span class="section-tag">// API STATUS</span>
+        <h2 class="section-title">Live service monitor</h2>
+      </div>
+
+      <div class="status-panel" data-reveal>
+        <div class="status-row">
+          <span class="status-key">STATUS</span>
+          <span class="status-val" id="apiStatus">
+            <span class="mini-dot" aria-hidden="true"></span>
+            <span class="mini-text">CHECKING…</span>
+          </span>
+        </div>
+        <div class="status-row">
+          <span class="status-key">TIMESTAMP</span>
+          <span class="status-val" id="apiTimestamp">—</span>
+        </div>
+        <div class="status-row">
+          <span class="status-key">UPTIME</span>
+          <span class="status-val" id="apiUptime">00:00:00</span>
+        </div>
+        <button class="btn btn-secondary btn-sm" id="refreshStatus">↻ Refresh</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ DOCS ============ -->
+  <section class="section" id="docs">
+    <div class="container">
+      <div class="section-head">
+        <span class="section-tag">// HOW IT WORKS</span>
+        <h2 class="section-title">Four steps to premium</h2>
+      </div>
+
+      <div class="timeline">
+        <div class="tl-node" data-reveal>
+          <div class="tl-num">01</div>
+          <div class="tl-body">
+            <h3>Email</h3>
+            <p>Enter your email, or let auto mode generate a disposable inbox automatically.</p>
+          </div>
+        </div>
+        <div class="tl-node" data-reveal>
+          <div class="tl-num">02</div>
+          <div class="tl-body">
+            <h3>Magic Link</h3>
+            <p>We send a Firebase magic link. In auto mode, it's pulled from the inbox for you.</p>
+          </div>
+        </div>
+        <div class="tl-node" data-reveal>
+          <div class="tl-num">03</div>
+          <div class="tl-body">
+            <h3>Verify</h3>
+            <p>The link is exchanged for a secure ID token tied to your account.</p>
+          </div>
+        </div>
+        <div class="tl-node" data-reveal>
+          <div class="tl-num">04</div>
+          <div class="tl-body">
+            <h3>Premium</h3>
+            <p>The premium purchase is verified server-side. Your license activates instantly.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ FOOTER ============ -->
+  <footer class="footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-col">
+          <div class="footer-logo">IRGXY<span>MODS</span></div>
+          <p class="footer-tagline">Premium activation, simplified.</p>
+          <div class="footer-social" aria-label="Social links">
+            <a href="#" aria-label="GitHub" class="social-link">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></svg>
+            </a>
+            <a href="#" aria-label="Telegram" class="social-link">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/></svg>
+            </a>
+            <a href="#" aria-label="Twitter" class="social-link">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M23 3a10.9 10.9 0 0 1-3.14 1.53 4.48 4.48 0 0 0-7.86 3v1A10.66 10.66 0 0 1 3 4s-4 9 5 13a11.64 11.64 0 0 1-7 2c9 5 20 0 20-11.5a4.5 4.5 0 0 0-.08-.83A7.72 7.72 0 0 0 23 3z"/></svg>
+            </a>
+          </div>
+        </div>
+
+        <div class="footer-col">
+          <h4>Quick Links</h4>
+          <a href="#home">Home</a>
+          <a href="#auto">Auto Activate</a>
+          <a href="#manual">Manual Mode</a>
+          <a href="#status">API Status</a>
+        </div>
+
+        <div class="footer-col">
+          <h4>Legal</h4>
+          <a href="#">Terms of Service</a>
+          <a href="#">Privacy Policy</a>
+          <a href="#">Contact</a>
+        </div>
+      </div>
+
+      <div class="footer-bottom">
+        © 2025 IRGXYMODS · unofficial · reverse engineered · use at your own risk.
+      </div>
+    </div>
+  </footer>
+
+  <script>
+  (() => {
+    'use strict';
+
+    const $  = id => document.getElementById(id);
+    const $$ = (sel, ctx = document) => Array.from(ctx.querySelectorAll(sel));
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+    /* ============================================================
+       TOAST / MSG HELPERS
+    ============================================================ */
+    function setMsg(id, text, ok) {
+      const el = $(id);
+      if (!el) return;
+      el.textContent = text;
+      el.className = 'msg ' + (ok ? 'ok' : 'err');
+      // restart animation
+      el.style.animation = 'none';
+      void el.offsetWidth;
+      el.style.animation = '';
+    }
+
+    function clearMsg(id) {
+      const el = $(id);
+      if (el) { el.textContent = ''; el.className = 'msg'; }
+    }
+
+    /* ============================================================
+       COPY TO CLIPBOARD (with fallback)
+    ============================================================ */
+    async function copyText(text) {
+      if (!text) return false;
+      try {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(text);
+          return true;
+        }
+      } catch (_) {}
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.top = '-1000px';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand('copy');
+        ta.remove();
+        return ok;
+      } catch (_) { return false; }
+    }
+
+    function bindCopyButton(btn) {
+      btn.addEventListener('click', async () => {
+        const targetId = btn.dataset.copyTarget;
+        const value = $(targetId)?.textContent?.trim() || '';
+        if (!value || value === '—') {
+          btn.textContent = 'Nothing to copy';
+          setTimeout(() => { btn.textContent = 'Copy Token'; }, 1500);
+          return;
+        }
+        const ok = await copyText(value);
+        const original = btn.textContent;
+        btn.textContent = ok ? '✓ copied!' : '✗ failed';
+        btn.classList.add(ok ? 'copied' : 'copy-fail');
+        setTimeout(() => {
+          btn.textContent = original;
+          btn.classList.remove('copied', 'copy-fail');
+        }, 1800);
+      });
+    }
+
+    $$('[data-copy-target]').forEach(bindCopyButton);
+
+    /* ============================================================
+       NAVBAR: scroll state + active link + mobile drawer
+    ============================================================ */
+    const navbar = $('navbar');
+    const onScroll = () => {
+      navbar.classList.toggle('scrolled', window.scrollY > 50);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+
+    // Smooth scroll offset for anchors
+    $$('a[href^="#"]').forEach(a => {
+      a.addEventListener('click', e => {
+        const id = a.getAttribute('href');
+        if (!id || id === '#') return;
+        const target = document.querySelector(id);
+        if (!target) return;
+        e.preventDefault();
+        closeDrawer();
+        const top = target.getBoundingClientRect().top + window.scrollY - 76;
+        window.scrollTo({ top, behavior: 'smooth' });
+      });
+    });
+
+    // Active nav link on scroll
+    const navLinks = $$('.nav-link');
+    const sectionIds = navLinks.map(a => a.getAttribute('href'));
+    const sections = sectionIds.map(id => document.querySelector(id)).filter(Boolean);
+    const navObserver = new IntersectionObserver(entries => {
+      entries.forEach(en => {
+        if (en.isIntersecting) {
+          const id = '#' + en.target.id;
+          navLinks.forEach(a => a.classList.toggle('active', a.getAttribute('href') === id));
+        }
+      });
+    }, { rootMargin: '-45% 0px -50% 0px' });
+    sections.forEach(s => navObserver.observe(s));
+
+    // Mobile drawer
+    const hamburger = $('hamburger');
+    const drawer = $('drawer');
+    const backdrop = $('drawerBackdrop');
+
+    function openDrawer() {
+      drawer.classList.add('open');
+      backdrop.classList.add('open');
+      hamburger.classList.add('open');
+      hamburger.setAttribute('aria-expanded', 'true');
+      drawer.setAttribute('aria-hidden', 'false');
+      document.body.classList.add('drawer-open');
+    }
+    function closeDrawer() {
+      drawer.classList.remove('open');
+      backdrop.classList.remove('open');
+      hamburger.classList.remove('open');
+      hamburger.setAttribute('aria-expanded', 'false');
+      drawer.setAttribute('aria-hidden', 'true');
+      document.body.classList.remove('drawer-open');
+    }
+    hamburger.addEventListener('click', () => {
+      drawer.classList.contains('open') ? closeDrawer() : openDrawer();
+    });
+    backdrop.addEventListener('click', closeDrawer);
+    $$('.drawer-link').forEach(l => l.addEventListener('click', closeDrawer));
+    window.addEventListener('keydown', e => {
+      if (e.key === 'Escape') closeDrawer();
+    });
+
+    /* ============================================================
+       HERO PARALLAX ON BLOBS
+    ============================================================ */
+    const hero = $('home');
+    const blobs = $$('.blob');
+    if (hero && blobs.length) {
+      let rafId = null;
+      hero.addEventListener('mousemove', e => {
+        const rect = hero.getBoundingClientRect();
+        const x = (e.clientX - rect.left) / rect.width - 0.5;
+        const y = (e.clientY - rect.top) / rect.height - 0.5;
+        if (rafId) cancelAnimationFrame(rafId);
+        rafId = requestAnimationFrame(() => {
+          blobs.forEach(b => {
+            const f = parseFloat(b.dataset.parallax) || 0.02;
+            b.style.transform = `translate3d(${x * 100 * f * 10}px, ${y * 100 * f * 10}px, 0)`;
+          });
+        });
+      });
+    }
+
+    /* ============================================================
+       RIPPLE EFFECT ON BUTTONS
+    ============================================================ */
+    document.addEventListener('click', e => {
+      const btn = e.target.closest('.btn, .nav-cta, .auto-btn');
+      if (!btn) return;
+      const rect = btn.getBoundingClientRect();
+      const ripple = document.createElement('span');
+      ripple.className = 'ripple';
+      ripple.style.left = (e.clientX - rect.left) + 'px';
+      ripple.style.top  = (e.clientY - rect.top)  + 'px';
+      btn.appendChild(ripple);
+      setTimeout(() => ripple.remove(), 650);
+    });
+
+    /* ============================================================
+       REVEAL ON SCROLL (IntersectionObserver)
+    ============================================================ */
+    const revealEls = $$('[data-reveal]');
+    const revealObs = new IntersectionObserver(entries => {
+      entries.forEach((en, i) => {
+        if (en.isIntersecting) {
+          en.target.style.transitionDelay = (i * 60) + 'ms';
+          en.target.classList.add('revealed');
+          revealObs.unobserve(en.target);
+        }
+      });
+    }, { threshold: 0.12, rootMargin: '0px 0px -40px 0px' });
+    revealEls.forEach(el => revealObs.observe(el));
+
+    /* ============================================================
+       COUNT-UP STATS
+    ============================================================ */
+    function animateCount(el, target, duration = 1400) {
+      if (!el) return;
+      const start = performance.now();
+      const from = 0;
+      const t = Math.max(0, Number(target) || 0);
+      function step(now) {
+        const p = Math.min((now - start) / duration, 1);
+        const ease = 1 - Math.pow(1 - p, 3);
+        el.textContent = Math.floor(from + (t - from) * ease).toLocaleString('id-ID');
+        if (p < 1) requestAnimationFrame(step);
+        else {
+          el.classList.add('count-glow');
+          setTimeout(() => el.classList.remove('count-glow'), 1200);
+        }
+      }
+      requestAnimationFrame(step);
+    }
+
+    let statsLoaded = false;
+    async function fetchStats(animate = true) {
+      try {
+        const r = await fetch('/api/stats', { headers: { 'accept': 'application/json' } });
+        const j = await r.json();
+        const total = Number(j.total || 0);
+        const today = Number(j.today || 0);
+        if (animate && !statsLoaded) {
+          animateCount($('statTotal'), total);
+          animateCount($('statToday'), today);
+          statsLoaded = true;
+        } else {
+          $('statTotal').textContent = total.toLocaleString('id-ID');
+          $('statToday').textContent = today.toLocaleString('id-ID');
+          // flash
+          [$('statTotal'), $('statToday')].forEach(el => {
+            el.classList.add('count-glow');
+            setTimeout(() => el.classList.remove('count-glow'), 1200);
+          });
+        }
+      } catch (_) {
+        // silent
+      }
+    }
+
+    // Trigger count-up when hero stats enter viewport
+    const heroStats = document.querySelector('.hero-stats');
+    if (heroStats) {
+      const so = new IntersectionObserver(entries => {
+        entries.forEach(en => {
+          if (en.isIntersecting) {
+            fetchStats(true);
+            so.unobserve(en.target);
+          }
+        });
+      }, { threshold: 0.3 });
+      so.observe(heroStats);
+    } else {
+      fetchStats(true);
+    }
+
+    /* ============================================================
+       UPTIME COUNTER
+    ============================================================ */
+    const startTime = Date.now();
+    function fmtUptime(sec) {
+      const h = String(Math.floor(sec / 3600)).padStart(2, '0');
+      const m = String(Math.floor((sec % 3600) / 60)).padStart(2, '0');
+      const s = String(sec % 60).padStart(2, '0');
+      return `${h}:${m}:${s}`;
+    }
+    setInterval(() => {
+      const elapsed = Math.floor((Date.now() - startTime) / 1000);
+      const str = fmtUptime(elapsed);
+      const u1 = $('statUptime'); if (u1) u1.textContent = str;
+      const u2 = $('apiUptime');  if (u2) u2.textContent = str;
+    }, 1000);
+
+    /* ============================================================
+       STATUS PILL + API STATUS PANEL
+    ============================================================ */
+    async function checkStatus() {
+      const pill = $('statusPill');
+      const pillText = pill.querySelector('.status-text');
+      const apiStatusEl = $('apiStatus');
+      const apiTsEl = $('apiTimestamp');
+      const miniDot = apiStatusEl.querySelector('.mini-dot');
+      const miniText = apiStatusEl.querySelector('.mini-text');
+
+      try {
+        const r = await fetch('/api/status', { headers: { 'accept': 'application/json' } });
+        const j = await r.json();
+        const online = (j.status || '').toLowerCase() === 'online';
+
+        pill.classList.toggle('online', online);
+        pill.classList.toggle('offline', !online);
+        pillText.textContent = online ? 'ONLINE' : 'OFFLINE';
+
+        if (online) {
+          miniDot.className = 'mini-dot online';
+          miniText.textContent = 'ONLINE';
+        } else {
+          miniDot.className = 'mini-dot offline';
+          miniText.textContent = 'OFFLINE';
+        }
+        if (j.timestamp) {
+          apiTsEl.textContent = new Date(j.timestamp).toLocaleString('id-ID');
+        }
+      } catch (_) {
+        pill.classList.remove('online');
+        pill.classList.add('offline');
+        pillText.textContent = 'OFFLINE';
+        if (miniDot) miniDot.className = 'mini-dot offline';
+        if (miniText) miniText.textContent = 'OFFLINE';
+        apiTsEl.textContent = 'unreachable';
+      }
+    }
+
+    $('refreshStatus')?.addEventListener('click', () => {
+      const btn = $('refreshStatus');
+      btn.disabled = true;
+      checkStatus().finally(() => {
+        btn.disabled = false;
+        btn.textContent = '↻ Refreshed';
+        setTimeout(() => { btn.textContent = '↻ Refresh'; }, 1400);
+      });
+    });
+
+    checkStatus();
+    setInterval(checkStatus, 30000);
+
+    /* ============================================================
+       AUTO MODE
+    ============================================================ */
+    const autoBtn      = $('autoBtn');
+    const autoProgress = $('autoProgress');
+    const autoLog      = $('autoLog');
+    const autoResult   = $('autoResult');
+
+    function formatLogTime(iso) {
+      try {
+        const d = new Date(iso);
+        const hh = String(d.getHours()).padStart(2, '0');
+        const mm = String(d.getMinutes()).padStart(2, '0');
+        const ss = String(d.getSeconds()).padStart(2, '0');
+        return `${hh}:${mm}:${ss}`;
+      } catch (_) { return '--:--:--'; }
+    }
+
+    function appendLog(entry, index = 0) {
+      const { step = 'log', message = '', at = new Date().toISOString() } = entry;
+      const row = document.createElement('div');
+      const isErr = step === 'error';
+      const isWarn = step === 'warn';
+      row.className = 'log-row' + (isErr ? ' err' : isWarn ? ' warn' : '');
+      const icon = isErr ? '✘' : isWarn ? '⚠' : '✓';
+      row.innerHTML = `
+        <span class="log-time">[${formatLogTime(at)}]</span>
+        <span class="log-icon">${icon}</span>
+        <span class="log-step">${escapeHtml(step)}</span>
+        <span class="log-sep">—</span>
+        <span class="log-msg">${escapeHtml(message)}</span>
+      `;
+      row.style.animationDelay = (index * 40) + 'ms';
+      autoLog.appendChild(row);
+      autoLog.scrollTop = autoLog.scrollHeight;
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, c => ({
+        '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+      }[c]));
+    }
+
+    function resetAutoUI() {
+      autoLog.innerHTML = '';
+      autoResult.classList.add('hide');
+      autoProgress.classList.add('hide');
+    }
+
+    autoBtn.addEventListener('click', async () => {
+      const originalHTML = autoBtn.innerHTML;
+
+      resetAutoUI();
+      autoBtn.disabled = true;
+      autoBtn.innerHTML = '<span class="spinner" aria-hidden="true"></span> RUNNING…';
+      autoProgress.classList.remove('hide');
+
+      // Seed initial log line
+      appendLog({ step: 'init', message: 'Starting automation…', at: new Date().toISOString() }, 0);
+
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 120000); // 120s
+
+      try {
+        const r = await fetch('/api/auto', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({}),
+          signal: controller.signal
+        });
+        const j = await r.json();
+
+        // Clear seed line, then render server logs with stagger
+        autoLog.innerHTML = '';
+        if (Array.isArray(j.log) && j.log.length) {
+          j.log.forEach((entry, i) => appendLog(entry, i));
+        }
+
+        if (j.success && j.data) {
+          const d = j.data;
+          $('arEmail').textContent = d.email || '—';
+          $('arUid').textContent   = d.uid || '—';
+          $('arOrder').textContent = d.orderId || '—';
+          $('arValid').textContent = d.validUntil || '—';
+          $('arToken').textContent = d.idToken || '—';
+          autoResult.classList.remove('hide');
+          autoResult.classList.add('revealed');
+
+          // Refresh stats (no count-up animation, just update + flash)
+          fetchStats(false);
+
+          autoBtn.innerHTML = '✓ DONE!';
+          autoBtn.classList.add('success');
+        } else {
+          const msg = j.message || 'Automation failed';
+          appendLog({ step: 'error', message: msg, at: new Date().toISOString() });
+          autoBtn.innerHTML = '✘ FAILED — TRY AGAIN';
+          autoBtn.classList.add('error');
+        }
+      } catch (err) {
+        if (err.name === 'AbortError') {
+          appendLog({ step: 'error', message: 'Request timed out after 120s', at: new Date().toISOString() });
+          autoBtn.innerHTML = '✘ TIMEOUT';
+        } else {
+          appendLog({ step: 'error', message: 'Server unreachable', at: new Date().toISOString() });
+          autoBtn.innerHTML = '✘ ERROR';
+        }
+        autoBtn.classList.add('error');
+      } finally {
+        clearTimeout(timeoutId);
+        autoBtn.disabled = false;
+        setTimeout(() => {
+          autoBtn.innerHTML = originalHTML;
+          autoBtn.classList.remove('success', 'error');
+        }, 3200);
+      }
+    });
+
+    $('arAgain').addEventListener('click', () => {
+      resetAutoUI();
+      autoBtn.focus();
+    });
+
+    /* ============================================================
+       MANUAL MODE
+    ============================================================ */
+    const stepItems = $$('.step-item');
+    const stepPanels = [$('step1'), $('step2'), $('step3')];
+
+    function gotoStep(n) {
+      stepPanels.forEach((p, i) => p.classList.toggle('hide', i !== n - 1));
+      stepItems.forEach((it, i) => {
+        const idx = i + 1;
+        it.classList.toggle('active', idx === n);
+        it.classList.toggle('done', idx < n);
+      });
+      // re-trigger reveal on the new panel
+      const panel = stepPanels[n - 1];
+      if (panel) {
+        panel.classList.remove('revealed');
+        void panel.offsetWidth;
+        panel.classList.add('revealed');
+      }
+    }
+
+    // ---- Step 1: send link ----
+    $('sendLinkBtn').addEventListener('click', async () => {
+      const email = $('emailInput').value.trim().toLowerCase();
+      clearMsg('msg1');
+
+      if (!email || !email.includes('@') || !email.includes('.')) {
+        setMsg('msg1', 'Please enter a valid email address.', false);
+        return;
+      }
+
+      const btn = $('sendLinkBtn');
+      const original = btn.textContent;
+      btn.disabled = true;
+      btn.innerHTML = '<span class="spinner" aria-hidden="true"></span> SENDING…';
+
+      try {
+        const r = await fetch('/api/send-link', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ email })
+        });
+        const j = await r.json();
+        if (j.success) {
+          setMsg('msg1', j.message || 'Link sent — check your email.', true);
+          $('sentEmail').textContent = email;
+          setTimeout(() => {
+            gotoStep(2);
+            clearMsg('msg1');
+          }, 700);
+        } else {
+          setMsg('msg1', j.message || 'Failed to send link.', false);
+        }
+      } catch (_) {
+        setMsg('msg1', 'Server unreachable. Try again.', false);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = original;
+      }
+    });
+
+    // ---- Step 2: back / verify ----
+    $('backBtn').addEventListener('click', () => {
+      clearMsg('msg2');
+      gotoStep(1);
+    });
+
+    $('verifyBtn').addEventListener('click', async () => {
+      const link = $('linkInput').value.trim();
+      const email = $('sentEmail').textContent.trim();
+      clearMsg('msg2');
+
+      if (!link) {
+        setMsg('msg2', 'Please paste the verification link.', false);
+        return;
+      }
+      if (!email || email === '—') {
+        setMsg('msg2', 'Missing email — go back and re-send.', false);
+        return;
+      }
+
+      const btn = $('verifyBtn');
+      const original = btn.textContent;
+      btn.disabled = true;
+      btn.innerHTML = '<span class="spinner" aria-hidden="true"></span> VERIFYING…';
+
+      try {
+        const r = await fetch('/api/verify-link', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ email, magicLink: link })
+        });
+        const j = await r.json();
+        if (j.success && j.data) {
+          const d = j.data;
+          $('mrEmail').textContent = d.email || email;
+          $('mrUid').textContent   = d.uid || '—';
+          $('mrOrder').textContent = d.orderId || '—';
+          $('mrValid').textContent = d.validUntil || '—';
+          $('mrToken').textContent = d.idToken || '—';
+
+          fetchStats(false);
+          gotoStep(3);
+        } else {
+          setMsg('msg2', j.message || 'Verification failed.', false);
+        }
+      } catch (_) {
+        setMsg('msg2', 'Server unreachable. Try again.', false);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = original;
+      }
+    });
+
+    $('mrAgain').addEventListener('click', () => {
+      $('emailInput').value = '';
+      $('linkInput').value = '';
+      $('sentEmail').textContent = '—';
+      clearMsg('msg1');
+      clearMsg('msg2');
+      gotoStep(1);
+      $('emailInput').focus();
+    });
+
+    /* ============================================================
+       INITIAL LOAD
+    ============================================================ */
+    // Reveal the first manual panel immediately if visible
+    const firstPanel = $('step1');
+    if (firstPanel) firstPanel.classList.add('revealed');
+
+  })();
+  </script>
+</body>
+</html>
