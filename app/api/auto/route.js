@@ -1,24 +1,3 @@
-/*
-  route.js — POST /api/auto  (IRGXYMODS MAX v10.0)
-  ═════════════════════════════════════════════════════════════════════════
-  One-click automation:
-    create temp email → send magic link → poll inbox (filtered) →
-    extract oobCode → verify → activate premium
-
-  v10 highlights:
-    • 4 providers with failover: mail.tm → mail.gw → 1secmail → guerrilla
-    • Auto-skip system/welcome emails (fixes Guerrilla Mail welcome bug)
-    • Smart email scoring (prioritizes Firebase / Alight Motion)
-    • Retry + hard timeout (headers + body) + AbortController
-    • Safe JSON parsing (handles empty / truncated / non-JSON)
-    • Multi-pass oobCode extraction (QP, HTML entity, URL, base64 MIME)
-    • Per-provider time budget + global deadline (Vercel-safe)
-    • activeAccount tracked cleanly (no log parsing hack)
-    • Every failure path returns JSON with logs — never crashes
-    • Stats wrapped in try/catch (Vercel read-only filesystem safe)
-  ═════════════════════════════════════════════════════════════════════════
-*/
-
 'use strict';
 
 const express = require('express');
@@ -51,48 +30,45 @@ function readInt(key, def, min, max) {
 }
 
 const CFG = {
-  totalBudgetMs:          readInt('AUTO_TOTAL_BUDGET_MS',        55000,  5000, 115000),
-  maxPollPerProviderMs:   readInt('AUTO_POLL_MAX_MS',            28000,  3000,  60000),
-  pollIntervalMs:         readInt('AUTO_POLL_INTERVAL_MS',        3000,  1000,   8000),
-  fetchTimeoutMs:         readInt('AUTO_FETCH_TIMEOUT_MS',        9000,  2000,  15000),
-  maxAttemptsPerProvider: readInt('AUTO_ATTEMPTS_PER_PROVIDER',      1,     1,      2),
-  reserveAuthMs:          readInt('AUTO_RESERVE_AUTH_MS',        10000,  3000,  20000),
+  totalBudgetMs:        readInt('AUTO_TOTAL_BUDGET_MS',       55000,  5000, 115000),
+  maxPollPerProviderMs: readInt('AUTO_POLL_MAX_MS',           30000,  4000,  60000),
+  pollIntervalMs:       readInt('AUTO_POLL_INTERVAL_MS',       2000,  1000,   5000),
+  fetchTimeoutMs:       readInt('AUTO_FETCH_TIMEOUT_MS',       9000,  2000,  15000),
+  reserveAuthMs:        readInt('AUTO_RESERVE_AUTH_MS',       10000,  3000,  20000),
+  graceDelayMs:         readInt('AUTO_GRACE_DELAY_MS',         2500,  1000,   8000),
+  sendLinkAttempts:     readInt('AUTO_SEND_LINK_ATTEMPTS',        2,     1,      3),
+  emptyBodyRetries:     readInt('AUTO_EMPTY_BODY_RETRIES',        2,     1,      4),
+  emptyBodyRetryDelay:  readInt('AUTO_EMPTY_BODY_RETRY_MS',    1500,   500,   4000),
 };
 
-const UA = 'irgxymods-auto/10.0 (+https://irgimods.my.id)';
 const BASE_HEADERS = {
   accept: 'application/json, text/plain, */*',
-  'user-agent': UA,
+  'user-agent': 'irgxymods-auto/11.0 (+https://irgimods.my.id)',
 };
 
 /* ═══════════════════════════════════════════════════════════════════════
-   3. UTILITY
+   3. UTILITIES
    ═══════════════════════════════════════════════════════════════════════ */
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const iso   = () => new Date().toISOString();
+const sec   = ms => Math.round(ms / 1000);
 
 function hostOf(url) {
   try { return new URL(url).hostname; } catch (_) { return String(url); }
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
-   4. HTTP HELPERS — timeout covers headers + body
+   4. HTTP HELPERS
    ═══════════════════════════════════════════════════════════════════════ */
 async function fetchRaw(url, opts = {}, timeoutMs = CFG.fetchTimeoutMs) {
   const controller = new AbortController();
-  const timer = setTimeout(() => {
-    try { controller.abort(); } catch (_) {}
-  }, timeoutMs);
-
+  const timer = setTimeout(() => { try { controller.abort(); } catch (_) {} }, timeoutMs);
   try {
     const res = await fetch(url, { ...opts, signal: controller.signal });
     const text = await res.text();
     return {
-      ok: res.ok,
-      status: res.status,
-      statusText: res.statusText,
-      headers: res.headers,
-      text: text || '',
+      ok: res.ok, status: res.status, statusText: res.statusText,
+      headers: res.headers, text: text || '',
     };
   } catch (e) {
     if (e && (e.name === 'AbortError' || e.type === 'aborted')) {
@@ -111,7 +87,7 @@ async function fetchJson(url, opts = {}, timeoutMs = CFG.fetchTimeoutMs) {
 
   let json = null;
   if (trimmed) {
-    try { json = JSON.parse(trimmed); } catch (_) { /* not JSON */ }
+    try { json = JSON.parse(trimmed); } catch (_) {}
   }
 
   if (!r.ok) {
@@ -134,7 +110,7 @@ async function fetchJson(url, opts = {}, timeoutMs = CFG.fetchTimeoutMs) {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
-   5. EMAIL SCORING — hard skip system/welcome, prioritize Firebase
+   5. EMAIL SCORING
    ═══════════════════════════════════════════════════════════════════════ */
 const SYSTEM_SENDER_HINTS = [
   'guerrillamail', 'mail.tm', 'mail.gw', '1secmail',
@@ -146,6 +122,7 @@ const WELCOME_SUBJECT_PATTERNS = [
   /welcome/i, /selamat datang/i, /thank you for using/i,
   /random user/i, /your temp/i, /account created/i,
   /email created/i, /disposable/i, /spam fighter/i,
+  /verify your account/i,
 ];
 
 const PRIORITY_SENDER_HINTS = [
@@ -165,7 +142,6 @@ function analyzeEmail(msg) {
   const snippet = String(msg.snippet || '');
   const combined = `${subject} ${snippet}`.toLowerCase();
 
-  // Hard-skip system / welcome emails
   if (SYSTEM_SENDER_HINTS.some(s => from.includes(s))) {
     return { score: -100, reason: `pengirim sistem (${from.slice(0, 40)})` };
   }
@@ -182,7 +158,7 @@ function analyzeEmail(msg) {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
-   6. oobCode EXTRACTION — multi-pass, tahan QP / HTML / URL / base64
+   6. oobCode EXTRACTION
    ═══════════════════════════════════════════════════════════════════════ */
 function decodeQuotedPrintable(str) {
   return String(str)
@@ -217,7 +193,6 @@ function tryUrlDecode(str, rounds = 5) {
 }
 
 function tryBase64Mime(text) {
-  // If body contains a long base64 blob, try to decode it
   const matches = String(text).match(/[A-Za-z0-9+/=\r\n]{80,}/g);
   if (!matches) return '';
   const decoded = [];
@@ -238,7 +213,6 @@ function sanitizeCode(code) {
 
 function extractOobCode(input) {
   if (!input) return null;
-
   const base = Array.isArray(input) ? input.join('\n') : String(input);
   const variants = new Set([base]);
 
@@ -260,15 +234,12 @@ function extractOobCode(input) {
   if (b64) variants.add(b64);
 
   for (const v of variants) {
-    // 1) oobCode=TOKEN / oobCode%3DTOKEN / oobCode%253DTOKEN
     let m = v.match(/oobCode(?:=|%3D|%253D)["']?([A-Za-z0-9_-]{10,})/i);
     if (m) { const c = sanitizeCode(m[1]); if (c) return c; }
 
-    // 2) JSON: "oobCode": "TOKEN"
     m = v.match(/["']?oobCode["']?\s*[:=]\s*["']([A-Za-z0-9_-]{10,})["']/i);
     if (m) { const c = sanitizeCode(m[1]); if (c) return c; }
 
-    // 3) mode=signIn + oobCode
     m = v.match(/mode=signIn[^"'\s]*?oobCode(?:=|%3D)([A-Za-z0-9_-]{10,})/i);
     if (m) { const c = sanitizeCode(m[1]); if (c) return c; }
   }
@@ -288,12 +259,30 @@ function stripHtml(html) {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
-   7. PROVIDERS — common interface:
-        { provider, address, listMessages(), fetchMessageContent(id) }
-      listMessages() returns array of { id, from, subject, snippet }
+   7. EMPTY BODY DETECTOR
+   ═══════════════════════════════════════════════════════════════════════ */
+function isEffectivelyEmpty(body) {
+  if (!body) return true;
+  const text = String(body).trim();
+  if (!text) return true;
+  if (/^<pre>\s*<\/pre>$/i.test(text)) return true;
+  if (/^<html>[\s\S]*<body>\s*<\/body>[\s\S]*<\/html>$/i.test(text)) return true;
+
+  // Strip HTML and check remaining length
+  const stripped = stripHtml(text);
+  if (stripped.length < 20) {
+    // Too short to contain oobCode (oobCode is usually 30+ chars)
+    // BUT: allow if it's not obviously empty
+    if (/^[\s.…]+$/.test(stripped)) return true;
+  }
+  return false;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   8. PROVIDERS
    ═══════════════════════════════════════════════════════════════════════ */
 
-/* ── 7.1 Mail.tm / Mail.gw (identical API) ── */
+/* ── 8.1 Mail.tm / Mail.gw ── */
 async function createMailTmLike(baseUrl, providerName) {
   const domainsData = await fetchJson(`${baseUrl}/domains`, { headers: BASE_HEADERS });
   const all = domainsData['hydra:member'] ||
@@ -343,7 +332,6 @@ async function createMailTmLike(baseUrl, providerName) {
     },
 
     async fetchMessageContent(id) {
-      // Prefer JSON endpoint (cleaner than raw MIME)
       try {
         const full = await fetchJson(
           `${baseUrl}/messages/${encodeURIComponent(id)}`,
@@ -356,7 +344,7 @@ async function createMailTmLike(baseUrl, providerName) {
         else if (typeof full.html === 'string') parts.push(full.html);
         const joined = parts.filter(Boolean).join('\n');
         if (joined.trim()) return joined;
-      } catch (_) { /* fall through to download */ }
+      } catch (_) {}
 
       const raw = await fetchRaw(
         `${baseUrl}/messages/${encodeURIComponent(id)}/download`,
@@ -368,48 +356,7 @@ async function createMailTmLike(baseUrl, providerName) {
   };
 }
 
-/* ── 7.2 1secmail ── */
-const ONESEC = 'https://www.1secmail.com/api/v1/';
-
-async function create1secmail() {
-  const data = await fetchJson(`${ONESEC}?action=genRandomMailbox&count=1`, { headers: BASE_HEADERS });
-  const address = Array.isArray(data) ? data[0] : (data && data.email);
-  if (!address || !address.includes('@')) throw new Error('1secmail: mailbox gagal dibuat');
-
-  const [login, domain] = address.split('@');
-
-  return {
-    provider: '1secmail',
-    address,
-
-    async listMessages() {
-      const arr = await fetchJson(
-        `${ONESEC}?action=getMessages&login=${encodeURIComponent(login)}&domain=${encodeURIComponent(domain)}`,
-        { headers: BASE_HEADERS }
-      );
-      const list = Array.isArray(arr) ? arr : (arr && (arr.messages || arr.data)) || [];
-      return list
-        .map(m => ({
-          id: m && m.id,
-          from: (m && m.from) || '',
-          subject: (m && m.subject) || '',
-          snippet: (m && m.intro) || '',
-        }))
-        .filter(m => m.id != null);
-    },
-
-    async fetchMessageContent(id) {
-      const msg = await fetchJson(
-        `${ONESEC}?action=readMessage&login=${encodeURIComponent(login)}&domain=${encodeURIComponent(domain)}&id=${encodeURIComponent(id)}`,
-        { headers: BASE_HEADERS }
-      );
-      return [msg && msg.body, msg && msg.textBody, msg && msg.htmlBody]
-        .filter(Boolean).join('\n');
-    },
-  };
-}
-
-/* ── 7.3 Guerrilla Mail ── */
+/* ── 8.2 Guerrilla Mail ── */
 const GM = 'https://api.guerrillamail.com/ajax.php';
 
 async function createGuerrilla() {
@@ -457,19 +404,33 @@ async function createGuerrilla() {
         { headers: BASE_HEADERS }
       );
       const parts = [];
-      if (typeof d.mail_body === 'string') parts.push(d.mail_body);
-      if (typeof d.mail_body_nohtml === 'string') parts.push(d.mail_body_nohtml);
-      if (typeof d.mail_body === 'string') parts.push(stripHtml(d.mail_body));
+
+      // Prioritas: mail_body_nohtml (paling bersih)
+      if (typeof d.mail_body_nohtml === 'string' && d.mail_body_nohtml.trim()) {
+        parts.push(d.mail_body_nohtml);
+      }
+      // Fallback: mail_body (HTML)
+      if (typeof d.mail_body === 'string' && d.mail_body.trim()) {
+        parts.push(d.mail_body);
+        const stripped = stripHtml(d.mail_body);
+        if (stripped) parts.push(stripped);
+      }
+      // Objek body (jarang tapi mungkin)
+      if (d.mail_body && typeof d.mail_body === 'object') {
+        parts.push(JSON.stringify(d.mail_body));
+      }
+
       return parts.filter(Boolean).join('\n');
     },
   };
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
-   8. POLL — filter welcome emails, verify content, return { oobCode, account }
+   9. POLLING WITH EMPTY BODY RETRY
    ═══════════════════════════════════════════════════════════════════════ */
 async function pollProvider(account, deadline, state, log) {
   const { seen } = state;
+  const emptyRetries = state.emptyRetries || new Map();
   let lastErrLog = 0;
 
   while (Date.now() < deadline) {
@@ -487,7 +448,6 @@ async function pollProvider(account, deadline, state, log) {
       }
     }
 
-    // Score and filter
     const candidates = [];
     for (const m of messages) {
       if (!m || m.id == null) continue;
@@ -507,16 +467,15 @@ async function pollProvider(account, deadline, state, log) {
       candidates.push({ msg: m, analysis });
     }
 
-    // Highest priority first
     candidates.sort((a, b) => b.analysis.score - a.analysis.score);
 
     for (const { msg, analysis } of candidates) {
       const key = `${account.provider}:${msg.id}`;
-      seen.add(key);
+      const retries = emptyRetries.get(key) || 0;
 
       log.push({
         step: 'poll',
-        message: `Kandidat (score ${analysis.score}): "${String(msg.subject || '?').slice(0, 55)}"`,
+        message: `Kandidat (score ${analysis.score}${retries ? `, retry ${retries}` : ''}): "${String(msg.subject || '?').slice(0, 55)}"`,
         at: iso(),
       });
 
@@ -526,12 +485,41 @@ async function pollProvider(account, deadline, state, log) {
       } catch (e) {
         log.push({
           step: 'warn',
-          message: `Fetch isi msg ${msg.id}: ${e.message}`,
+          message: `Fetch msg ${msg.id}: ${e.message}`,
           at: iso(),
         });
+        seen.add(key);
         continue;
       }
 
+      // If empty body → retry
+      if (isEffectivelyEmpty(body)) {
+        if (retries < CFG.emptyBodyRetries) {
+          emptyRetries.set(key, retries + 1);
+          log.push({
+            step: 'warn',
+            message: `Body kosong (${retries + 1}/${CFG.emptyBodyRetries}), retry fetch dalam ${CFG.emptyBodyRetryDelay}ms`,
+            at: iso(),
+          });
+          await sleep(CFG.emptyBodyRetryDelay);
+          // Re-fetch immediately
+          try {
+            body = await account.fetchMessageContent(msg.id);
+          } catch (_) { /* ignore */ }
+        }
+        if (isEffectivelyEmpty(body)) {
+          seen.add(key);
+          const preview = String(body || '').replace(/\s+/g, ' ').slice(0, 100);
+          log.push({
+            step: 'warn',
+            message: `Body tetap kosong setelah retry. Preview: ${preview || '<empty>'}`,
+            at: iso(),
+          });
+          continue;
+        }
+      }
+
+      // Body OK → try to extract oobCode
       const oobCode = extractOobCode(body);
       if (oobCode) {
         log.push({
@@ -539,6 +527,7 @@ async function pollProvider(account, deadline, state, log) {
           message: `oobCode ditemukan via ${account.provider}: ${oobCode.slice(0, 14)}...`,
           at: iso(),
         });
+        seen.add(key);
         return { oobCode, message: msg, account };
       }
 
@@ -548,6 +537,7 @@ async function pollProvider(account, deadline, state, log) {
         message: `Tidak ada oobCode di "${String(msg.from || '?').slice(0, 40)}". Preview: ${preview}`,
         at: iso(),
       });
+      seen.add(key);
     }
 
     const remaining = deadline - Date.now();
@@ -559,7 +549,7 @@ async function pollProvider(account, deadline, state, log) {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
-   9. MAIN HANDLER — POST /api/auto
+   10. MAIN HANDLER
    ═══════════════════════════════════════════════════════════════════════ */
 router.post('/', async (req, res) => {
   const log = [];
@@ -567,7 +557,6 @@ router.post('/', async (req, res) => {
   const startedAt = Date.now();
   const deadline  = startedAt + CFG.totalBudgetMs;
 
-  // Lib load check
   if (LIB_ERROR) {
     return res.status(500).json({
       success: false,
@@ -577,73 +566,73 @@ router.post('/', async (req, res) => {
   }
 
   try {
-    push('init', `Auto mode dimulai (budget ${Math.round(CFG.totalBudgetMs / 1000)}s)`);
+    push('init', `Auto mode v11 dimulai (budget ${sec(CFG.totalBudgetMs)}s, poll max ${sec(CFG.maxPollPerProviderMs)}s/provider)`);
 
     const PROVIDERS = [
       { name: 'mail.tm',   create: () => createMailTmLike('https://api.mail.tm', 'mail.tm') },
       { name: 'mail.gw',   create: () => createMailTmLike('https://api.mail.gw', 'mail.gw') },
-      { name: '1secmail',  create: () => create1secmail() },
       { name: 'guerrilla', create: () => createGuerrilla() },
     ];
 
-    const state = { seen: new Set() };
+    const state = { seen: new Set(), emptyRetries: new Map() };
     let found = null;
 
     for (let i = 0; i < PROVIDERS.length; i++) {
       const prov = PROVIDERS[i];
       const remainingProviders = PROVIDERS.length - i;
-
-      // Global budget check
       const budgetLeft = deadline - Date.now() - CFG.reserveAuthMs;
-      if (budgetLeft < 3500) {
-        push('warn', `Budget tidak cukup untuk coba ${prov.name}`);
+
+      if (budgetLeft < 5000) {
+        push('warn', `Budget tidak cukup untuk ${prov.name} (sisa ${sec(budgetLeft)}s)`);
         break;
       }
 
+      push('init', `[${i + 1}/${PROVIDERS.length}] Mencoba ${prov.name} (sisa ${sec(budgetLeft)}s)`);
+
       /* ── Create account ── */
       let account = null;
-      for (let attempt = 1; attempt <= CFG.maxAttemptsPerProvider; attempt++) {
-        if (deadline - Date.now() - CFG.reserveAuthMs < 3000) break;
-        try {
-          push('email', `Mencoba ${prov.name}${CFG.maxAttemptsPerProvider > 1 ? ` (${attempt}/${CFG.maxAttemptsPerProvider})` : ''}...`);
-          account = await prov.create();
-          push('email', `Email siap (${prov.name}): ${account.address}`);
-          break;
-        } catch (e) {
-          push('warn', `${prov.name} gagal buat email: ${e.message}`);
-          if (attempt < CFG.maxAttemptsPerProvider) await sleep(800);
-        }
-      }
-      if (!account) continue;
-
-      /* ── Send magic link ── */
-      if (deadline - Date.now() - CFG.reserveAuthMs < 2500) {
-        push('warn', `Budget tidak cukup untuk kirim link via ${prov.name}`);
-        continue;
-      }
-
-      push('link', `Kirim magic link ke ${account.address}...`);
       try {
-        const lr = await auth.link(account.address);
-        if (!lr || !lr.ok) {
-          push('warn', `${prov.name} link ditolak: ${friendlyFirebaseError((lr && lr.why) || 'unknown')}`);
-          continue;
-        }
-        push('link', 'Magic link terkirim');
+        account = await prov.create();
+        push('email', `Email siap (${prov.name}): ${account.address}`);
       } catch (e) {
-        push('warn', `${prov.name} link error: ${e.message}`);
+        push('warn', `${prov.name} gagal buat email: ${e.message}`);
         continue;
       }
 
-      /* ── Poll inbox ── */
+      /* ── Send link with retry ── */
+      let linkOk = false;
+      for (let attempt = 1; attempt <= CFG.sendLinkAttempts; attempt++) {
+        if (deadline - Date.now() - CFG.reserveAuthMs < 3000) {
+          push('warn', 'Budget habis sebelum kirim link');
+          break;
+        }
+        try {
+          const lr = await auth.link(account.address);
+          if (lr && lr.ok) {
+            linkOk = true;
+            push('link', `Magic link terkirim${attempt > 1 ? ` (attempt ${attempt})` : ''}`);
+            break;
+          }
+          push('warn', `${prov.name} link attempt ${attempt} ditolak: ${friendlyFirebaseError((lr && lr.why) || 'unknown')}`);
+        } catch (e) {
+          push('warn', `${prov.name} link attempt ${attempt} error: ${e.message}`);
+        }
+        if (attempt < CFG.sendLinkAttempts) await sleep(800);
+      }
+      if (!linkOk) continue;
+
+      /* ── Grace delay ── */
+      push('poll', `Menunggu ${CFG.graceDelayMs}ms untuk Firebase queue...`);
+      await sleep(CFG.graceDelayMs);
+
+      /* ── Poll with adaptive budget ── */
       const timeLeft = Math.max(0, deadline - Date.now() - CFG.reserveAuthMs);
-      const pollBudget = Math.min(
-        CFG.maxPollPerProviderMs,
-        Math.max(4000, Math.floor(timeLeft / remainingProviders))
-      );
+      // First provider gets up to 60% of remaining, but capped at maxPoll
+      const weighted = i === 0 ? Math.floor(timeLeft * 0.65) : Math.floor(timeLeft / remainingProviders);
+      const pollBudget = Math.min(CFG.maxPollPerProviderMs, Math.max(5000, weighted));
       const pollDeadline = Math.min(deadline - CFG.reserveAuthMs, Date.now() + pollBudget);
 
-      push('poll', `Menunggu email (${Math.round((pollDeadline - Date.now()) / 1000)}s, ${prov.name})...`);
+      push('poll', `Menunggu email (${sec(pollBudget)}s, ${prov.name})...`);
 
       try {
         found = await pollProvider(account, pollDeadline, state, log);
@@ -654,12 +643,13 @@ router.post('/', async (req, res) => {
 
       if (found) break;
 
-      push('warn', `${prov.name}: email verifikasi tidak masuk dalam window`);
+      push('warn', `${prov.name}: email tidak masuk dalam ${sec(pollBudget)}s`);
     }
 
     /* ── No email found ── */
     if (!found) {
-      const msg = 'Email verifikasi tidak diterima dari semua provider dalam batas waktu. Coba lagi atau pakai Manual Mode.';
+      const elapsed = sec(Date.now() - startedAt);
+      const msg = `Email verifikasi tidak diterima dari semua provider dalam ${elapsed}s. Coba lagi, naikkan AUTO_TOTAL_BUDGET_MS, atau pakai Manual Mode.`;
       push('error', msg);
       return res.json({
         success: false,
@@ -672,7 +662,7 @@ router.post('/', async (req, res) => {
     const finalEmail = found.account.address;
     const finalProvider = found.account.provider;
 
-    /* ── Verify oobCode ── */
+    /* ── Verify ── */
     push('verify', `Verifikasi oobCode (${found.oobCode.slice(0, 12)}...)`);
     let v;
     try {
@@ -680,9 +670,7 @@ router.post('/', async (req, res) => {
     } catch (e) {
       push('error', `auth.auth exception: ${e.message}`);
       return res.json({
-        success: false,
-        message: e.message,
-        log,
+        success: false, message: e.message, log,
         durationMs: Date.now() - startedAt,
       });
     }
@@ -691,15 +679,13 @@ router.post('/', async (req, res) => {
       const msg = friendlyFirebaseError((v && v.why) || 'verifikasi gagal');
       push('error', `Verifikasi gagal: ${msg}`);
       return res.json({
-        success: false,
-        message: msg,
-        log,
+        success: false, message: msg, log,
         durationMs: Date.now() - startedAt,
       });
     }
     push('verify', 'Verifikasi berhasil');
 
-    /* ── Activate premium ── */
+    /* ── Premium ── */
     push('premium', 'Mengaktifkan premium...');
     let premium;
     try {
@@ -728,7 +714,7 @@ router.post('/', async (req, res) => {
     return res.json({
       success: Boolean(premium.ok),
       message: premium.ok
-        ? `Premium aktif untuk ${finalEmail}`
+        ? `Premium aktif untuk ${finalEmail} (via ${finalProvider})`
         : `Login berhasil, tapi aktivasi premium gagal: ${premium.why}`,
       data: {
         stats,
@@ -742,9 +728,7 @@ router.post('/', async (req, res) => {
         subscriptionType: 'Yearly VIP License',
         activatedAt: now.toISOString(),
         validUntil: until.toLocaleDateString('id-ID', {
-          year: 'numeric',
-          month: 'long',
-          day: 'numeric',
+          year: 'numeric', month: 'long', day: 'numeric',
         }),
         idToken: v.id,
         refreshToken: v.ref,
