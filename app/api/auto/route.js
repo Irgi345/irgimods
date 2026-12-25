@@ -3,17 +3,14 @@
   ║  IRGXYMODS — AUTO PREMIUM ENGINE                                         ║
   ║  File        : app/api/auto/route.js                                     ║
   ║  Endpoint    : POST /api/auto                                            ║
-  ║  Version     : 16.0.0 — Resilient Edition                                ║
+  ║  Version     : 17.0.0 — SUPER MAX Edition                                ║
   ╠══════════════════════════════════════════════════════════════════════════╣
-  ║  Perbaikan v16 (dari v15):                                               ║
-  ║    • fetchJson: JSON `false`/`null` valid (fix Guerrilla fetch_email)    ║
-  ║    • Guerrilla: polling pakai check_email (refresh sid_token), fetch     ║
-  ║      email refresh token dulu, fallback mail_body_nohtml                 ║
-  ║    • isEffectivelyEmpty: deteksi <pre ...></pre> + &nbsp;               ║
-  ║    • analyzeEmail: hard-skip welcome diperketat, hapus false-positive    ║
-  ║    • Tambah provider 1secmail (cadangan andal tanpa sesi)                ║
-  ║    • Budget: AUTO_POLL_MAX_MS default 30000, retry body 4000ms           ║
-  ║    • Urutan provider: mail.tm → mail.gw → 1secmail → guerrilla           ║
+  ║  Perbaikan v17:                                                          ║
+  ║    • Hapus 1secmail (mati) — fokus ke 3 provider aktif                   ║
+  ║    • Guerrilla: retry lebih agresif (12x), body kosong tidak di-skip     ║
+  ║    • fetch_email `false` / `<pre>` ditangani sebagai "belum siap"        ║
+  ║    • Polling budget lebih longgar (poll max 30s, retry 5s)               ║
+  ║    • Logging lebih detail per attempt                                    ║
   ╚══════════════════════════════════════════════════════════════════════════╝
 */
 
@@ -43,7 +40,7 @@ try {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   BAGIAN 2 — KONFIGURASI
+   BAGIAN 2 — KONFIGURASI (SUPER MAX)
    ═══════════════════════════════════════════════════════════════════════════ */
 function readInt(envKey, defaultValue, min, max) {
   const raw = Number(process.env[envKey]);
@@ -52,22 +49,22 @@ function readInt(envKey, defaultValue, min, max) {
 }
 
 const CONFIG = {
-  totalBudgetMs:           readInt('AUTO_TOTAL_BUDGET_MS', 55000, 10000, 290000),
-  maxPollPerProviderMs:    readInt('AUTO_POLL_MAX_MS', 30000, 5000, 60000),
+  totalBudgetMs:           readInt('AUTO_TOTAL_BUDGET_MS', 58000, 15000, 290000),
+  maxPollPerProviderMs:    readInt('AUTO_POLL_MAX_MS', 32000, 8000, 60000),
   pollIntervalMs:          readInt('AUTO_POLL_INTERVAL_MS', 2500, 1500, 5000),
-  fetchTimeoutMs:          readInt('AUTO_FETCH_TIMEOUT_MS', 9000, 2000, 15000),
-  reserveAuthMs:           readInt('AUTO_RESERVE_AUTH_MS', 10000, 3000, 20000),
-  graceDelayMs:            readInt('AUTO_GRACE_DELAY_MS', 3000, 2000, 8000),
+  fetchTimeoutMs:          readInt('AUTO_FETCH_TIMEOUT_MS', 10000, 3000, 15000),
+  reserveAuthMs:           readInt('AUTO_RESERVE_AUTH_MS', 12000, 5000, 20000),
+  graceDelayMs:            readInt('AUTO_GRACE_DELAY_MS', 3500, 2000, 8000),
   sendLinkAttempts:        readInt('AUTO_SEND_LINK_ATTEMPTS', 2, 1, 3),
-  emptyBodyInlineRetries:  readInt('AUTO_EMPTY_BODY_RETRIES', 3, 1, 5),
-  emptyBodyInlineDelayMs:  readInt('AUTO_EMPTY_BODY_RETRY_MS', 4000, 1000, 6000),
-  maxBodyAttemptsPerEmail: readInt('AUTO_MAX_BODY_ATTEMPTS', 6, 2, 10),
-  mailTmAccountCooldownMs: readInt('AUTO_MAILTM_ACCOUNT_COOLDOWN_MS', 35000, 10000, 60000),
+  emptyBodyInlineRetries:  readInt('AUTO_EMPTY_BODY_RETRIES', 4, 2, 6),
+  emptyBodyInlineDelayMs:  readInt('AUTO_EMPTY_BODY_RETRY_MS', 5000, 2000, 8000),
+  maxBodyAttemptsPerEmail: readInt('AUTO_MAX_BODY_ATTEMPTS', 12, 5, 20),
+  mailTmAccountCooldownMs: readInt('AUTO_MAILTM_ACCOUNT_COOLDOWN_MS', 40000, 15000, 60000),
 };
 
 const BASE_HEADERS = {
   accept: 'application/json, text/plain, */*',
-  'user-agent': 'irgxymods-auto/16.0 (+https://irgimods.my.id)',
+  'user-agent': 'irgxymods-auto/17.0 (+https://irgimods.my.id)',
 };
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -163,7 +160,7 @@ async function fetchJson(url, options = {}, timeoutMs = CONFIG.fetchTimeoutMs, c
     throw error;
   }
 
-  // v16: `false`, `null`, `0`, `""` adalah JSON valid. Hanya `undefined` yang invalid.
+  // JSON valid termasuk `false`, `null`, `0`, `""`
   if (parsed === undefined) {
     const preview = trimmed.slice(0, 120).replace(/\s+/g, ' ');
     throw new Error(`Invalid JSON from ${host}: "${preview || '<empty>'}"`);
@@ -176,13 +173,11 @@ async function fetchJson(url, options = {}, timeoutMs = CONFIG.fetchTimeoutMs, c
    BAGIAN 6 — ANALISIS & SKOR EMAIL
    ═══════════════════════════════════════════════════════════════════════════ */
 const SYSTEM_SENDER_HINTS = [
-  'guerrillamail', 'mail.tm', 'mail.gw', '1secmail',
+  'guerrillamail', 'mail.tm', 'mail.gw',
   'sharklasers', 'grr.la', 'guerrillamail.info',
   'guerrillamail.biz', 'guerrillamail.org', 'guerrillamailblock',
-  'tempmail.lol',
 ];
 
-// v16: hard-skip hanya welcome yang jelas; jangan hard-skip "verify"
 const WELCOME_SUBJECT_PATTERNS = [
   /^welcome\b/i, /selamat datang/i, /thank you for using/i,
   /random user/i, /your temp/i, /account created/i,
@@ -210,7 +205,6 @@ function analyzeEmail(message) {
     return { score: -100, reason: `pengirim sistem (${from.slice(0, 40)})` };
   }
 
-  // Welcome hanya di-skip jika subject cocok pola welcome DAN tidak mengandung sinyal verifikasi
   const looksWelcome = WELCOME_SUBJECT_PATTERNS.some(p => p.test(subject) || p.test(snippet));
   const looksVerification = PRIORITY_SUBJECT_PATTERNS.some(p => p.test(subject));
   if (looksWelcome && !looksVerification) {
@@ -316,7 +310,6 @@ function isEffectivelyEmpty(body) {
   if (!body) return true;
   const text = String(body).trim();
   if (!text) return true;
-  // v16: cocokkan <pre>, <pre class="...">, <pre>\n</pre>, dll.
   if (/^<pre[^>]*>[\s\S]*<\/pre>$/i.test(text) && stripHtmlTags(text).length === 0) return true;
   if (/^<html>[\s\S]*<body>\s*<\/body>[\s\S]*<\/html>$/i.test(text)) return true;
   const stripped = stripHtmlTags(text);
@@ -325,7 +318,7 @@ function isEffectivelyEmpty(body) {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   BAGIAN 8 — PROVIDER EMAIL SEMENTARA (v16)
+   BAGIAN 8 — PROVIDER EMAIL (v17: 3 provider aktif, 1secmail dihapus)
    ═══════════════════════════════════════════════════════════════════════════ */
 
 /* ── 8.1 Mail.tm / Mail.gw ───────────────────────────────────────────────── */
@@ -425,58 +418,7 @@ async function createMailTmLike(baseUrl, providerName) {
   };
 }
 
-/* ── 8.2 1secmail (v16: cadangan andal, tanpa sesi) ──────────────────────── */
-const ONE_SEC_API = 'https://www.1secmail.com/api/v1/';
-
-async function create1SecMail() {
-  const domains = await fetchJson(`${ONE_SEC_API}?action=getDomainList`, { headers: BASE_HEADERS });
-  const domainList = Array.isArray(domains) ? domains : [];
-  const domain = domainList[0] || '1secmail.com';
-  const login = 'neo' + crypto.randomBytes(4).toString('hex');
-  const address = `${login}@${domain}`;
-
-  return {
-    provider: '1secmail',
-    address,
-
-    async listMessages() {
-      const data = await fetchJson(
-        `${ONE_SEC_API}?action=getMessages&login=${encodeURIComponent(login)}&domain=${encodeURIComponent(domain)}`,
-        { headers: BASE_HEADERS }
-      );
-      const list = Array.isArray(data) ? data : [];
-      return list.map(item => ({
-        id: item.id,
-        from: item.from || '',
-        subject: item.subject || '',
-        snippet: '',
-        downloadUrl: null,
-      })).filter(item => item.id != null);
-    },
-
-    async fetchMessageContent(id) {
-      const data = await fetchJson(
-        `${ONE_SEC_API}?action=readMessage&login=${encodeURIComponent(login)}&domain=${encodeURIComponent(domain)}&id=${encodeURIComponent(id)}`,
-        { headers: BASE_HEADERS }
-      );
-      if (!data || typeof data !== 'object') return '';
-      const parts = [];
-      if (typeof data.textBody === 'string' && data.textBody.trim()) parts.push(data.textBody);
-      if (typeof data.htmlBody === 'string' && data.htmlBody.trim()) parts.push(data.htmlBody);
-      if (typeof data.body === 'string' && data.body.trim()) parts.push(data.body);
-      if (Array.isArray(data.attachments)) {
-        for (const att of data.attachments) {
-          if (att && typeof att.content === 'string') {
-            try { parts.push(Buffer.from(att.content, 'base64').toString('utf8')); } catch (_) {}
-          }
-        }
-      }
-      return parts.filter(Boolean).join('\n');
-    },
-  };
-}
-
-/* ── 8.3 Guerrilla Mail (v16: check_email + refresh sid_token) ───────────── */
+/* ── 8.2 Guerrilla Mail (v17: retry agresif, body kosong tidak di-skip) ──── */
 const GUERRILLA_ENDPOINT = 'https://api.guerrillamail.com/ajax.php';
 const GUERRILLA_HEADERS = {
   ...BASE_HEADERS,
@@ -524,7 +466,6 @@ async function createGuerrilla() {
     address,
 
     async listMessages() {
-      // v16: check_email adalah endpoint polling resmi & me-refresh sid_token
       let dataList = null;
       try {
         dataList = await fetchJson(
@@ -559,7 +500,6 @@ async function createGuerrilla() {
     },
 
     async fetchMessageContent(id) {
-      // v16: refresh sid_token dulu sebelum fetch_email
       await refreshSidToken();
 
       const data = await fetchJson(
@@ -601,7 +541,7 @@ async function createGuerrilla() {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   BAGIAN 9 — POLLING INBOX
+   BAGIAN 9 — POLLING INBOX (v17: body kosong tidak di-skip permanen)
    ═══════════════════════════════════════════════════════════════════════════ */
 async function pollProvider(account, deadline, state, log) {
   const { seen, bodyAttempts } = state;
@@ -654,7 +594,8 @@ async function pollProvider(account, deadline, state, log) {
         body = await account.fetchMessageContent(message.id, message.downloadUrl);
       } catch (error) {
         log.push({ step: 'warn', message: `Fetch msg ${message.id}: ${error.message}`, at: isoNow() });
-        seen.add(key);
+        // v17: JANGAN tambahkan ke `seen` di sini — biarkan di-retry di poll berikutnya
+        bodyAttempts.set(key, (bodyAttempts.get(key) || 0) + 1);
         continue;
       }
 
@@ -686,6 +627,7 @@ async function pollProvider(account, deadline, state, log) {
             message: `Body tetap kosong (attempt ${totalAttempts}/${CONFIG.maxBodyAttemptsPerEmail}). Preview: ${preview || '<empty>'}. Akan dicoba lagi.`,
             at: isoNow(),
           });
+          // v17: JANGAN tambahkan ke `seen` sampai batas maksimum tercapai
           continue;
         }
 
@@ -727,7 +669,7 @@ async function pollProvider(account, deadline, state, log) {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   BAGIAN 10 — HANDLER UTAMA POST /api/auto (v16)
+   BAGIAN 10 — HANDLER UTAMA POST /api/auto (v17)
    ═══════════════════════════════════════════════════════════════════════════ */
 router.post('/', async (req, res) => {
   const log = [];
@@ -748,14 +690,13 @@ router.post('/', async (req, res) => {
   try {
     pushLog(
       'init',
-      `Auto mode v16 dimulai (budget ${toSeconds(CONFIG.totalBudgetMs)}s, poll max ${toSeconds(CONFIG.maxPollPerProviderMs)}s/provider)`
+      `Auto mode v17 (SUPER MAX) dimulai (budget ${toSeconds(CONFIG.totalBudgetMs)}s, poll max ${toSeconds(CONFIG.maxPollPerProviderMs)}s/provider)`
     );
 
-    // v16: 4 provider sesuai kontrak. Guerrilla paling akhir karena paling lambat.
+    // v17: 3 provider aktif. 1secmail sudah tutup permanen, tidak dipakai lagi.
     const providers = [
       { name: 'mail.tm',   create: () => createMailTmLike('https://api.mail.tm', 'mail.tm') },
       { name: 'mail.gw',   create: () => createMailTmLike('https://api.mail.gw', 'mail.gw') },
-      { name: '1secmail',  create: () => create1SecMail() },
       { name: 'guerrilla', create: () => createGuerrilla() },
     ];
 
@@ -808,7 +749,7 @@ router.post('/', async (req, res) => {
 
       if (!linkSent) continue;
 
-      const grace = provider.name === 'guerrilla' ? 4000 : 2000;
+      const grace = provider.name === 'guerrilla' ? 4000 : 2500;
       pushLog('poll', `Menunggu ${grace}ms untuk antrean Firebase...`);
       await sleep(grace);
 
@@ -819,7 +760,7 @@ router.post('/', async (req, res) => {
 
       const pollBudget = Math.min(
         CONFIG.maxPollPerProviderMs,
-        Math.max(5000, weighted)
+        Math.max(6000, weighted)
       );
 
       const pollDeadline = Math.min(deadline - CONFIG.reserveAuthMs, Date.now() + pollBudget);
