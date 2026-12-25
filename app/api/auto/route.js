@@ -16,7 +16,6 @@
   ║    8. Aktivasi premium via verifyPurchase                                ║
   ╠══════════════════════════════════════════════════════════════════════════╣
   ║  Perbaikan v13:                                                          ║
-  ║    • Format multi-baris penuh + dokumentasi lengkap                      ║
   ║    • Body kosong Guerrilla (<pre></pre>) di-retry lintas-poll (bukan     ║
   ║      langsung di-mark seen), sehingga email yang belum selesai di-scrape ║
   ║      tetap dicoba sampai konten muncul                                   ║
@@ -37,14 +36,12 @@ const router = express.Router();
 
 /* ═══════════════════════════════════════════════════════════════════════════
    BAGIAN 1 — SAFE LOADING LIB LOKAL
-   Jika file lib belum di-rename dengan benar, route ini tidak akan membuat
-   seluruh server crash, melainkan mengembalikan JSON 500 yang informatif.
    ═══════════════════════════════════════════════════════════════════════════ */
-let auth                = null;
+let auth                  = null;
 let friendlyFirebaseError = null;
-let incrementStats      = null;
-let getStats            = null;
-let LIB_LOAD_ERROR      = null;
+let incrementStats        = null;
+let getStats              = null;
+let LIB_LOAD_ERROR        = null;
 
 try {
   auth = require('../../../lib/auth');
@@ -56,7 +53,6 @@ try {
 
 /* ═══════════════════════════════════════════════════════════════════════════
    BAGIAN 2 — KONFIGURASI
-   Semua nilai dapat dituning melalui Environment Variables di Vercel.
    ═══════════════════════════════════════════════════════════════════════════ */
 function readInt(envKey, defaultValue, min, max) {
   const raw = Number(process.env[envKey]);
@@ -65,34 +61,15 @@ function readInt(envKey, defaultValue, min, max) {
 }
 
 const CONFIG = {
-  /* Total waktu maksimum seluruh operasi auto mode (ms) */
-  totalBudgetMs: readInt('AUTO_TOTAL_BUDGET_MS', 55000, 10000, 290000),
-
-  /* Batas maksimum satu window polling untuk satu provider (ms) */
-  maxPollPerProviderMs: readInt('AUTO_POLL_MAX_MS', 30000, 5000, 60000),
-
-  /* Interval antar pengecekan inbox (ms) */
-  pollIntervalMs: readInt('AUTO_POLL_INTERVAL_MS', 2500, 1500, 5000),
-
-  /* Timeout per HTTP fetch — mencakup header + pembacaan body (ms) */
-  fetchTimeoutMs: readInt('AUTO_FETCH_TIMEOUT_MS', 9000, 2000, 15000),
-
-  /* Waktu yang dicadangkan untuk verifikasi Firebase + aktivasi premium (ms) */
-  reserveAuthMs: readInt('AUTO_RESERVE_AUTH_MS', 10000, 3000, 20000),
-
-  /* Jeda setelah mengirim magic link agar antrean Firebase sempat memproses */
-  graceDelayMs: readInt('AUTO_GRACE_DELAY_MS', 4000, 2000, 8000),
-
-  /* Berapa kali mencoba mengirim magic link ke provider yang sama */
-  sendLinkAttempts: readInt('AUTO_SEND_LINK_ATTEMPTS', 2, 1, 3),
-
-  /* Berapa kali retry saat body email kosong / <pre></pre> dalam satu poll */
-  emptyBodyInlineRetries: readInt('AUTO_EMPTY_BODY_RETRIES', 2, 1, 4),
-
-  /* Jeda antar retry body kosong (ms) */
-  emptyBodyInlineDelayMs: readInt('AUTO_EMPTY_BODY_RETRY_MS', 2500, 1000, 5000),
-
-  /* Batas total percobaan fetch body untuk satu email lintas poll (ms) */
+  totalBudgetMs:           readInt('AUTO_TOTAL_BUDGET_MS', 55000, 10000, 290000),
+  maxPollPerProviderMs:    readInt('AUTO_POLL_MAX_MS', 30000, 5000, 60000),
+  pollIntervalMs:          readInt('AUTO_POLL_INTERVAL_MS', 2500, 1500, 5000),
+  fetchTimeoutMs:          readInt('AUTO_FETCH_TIMEOUT_MS', 9000, 2000, 15000),
+  reserveAuthMs:           readInt('AUTO_RESERVE_AUTH_MS', 10000, 3000, 20000),
+  graceDelayMs:            readInt('AUTO_GRACE_DELAY_MS', 4000, 2000, 8000),
+  sendLinkAttempts:        readInt('AUTO_SEND_LINK_ATTEMPTS', 2, 1, 3),
+  emptyBodyInlineRetries:  readInt('AUTO_EMPTY_BODY_RETRIES', 2, 1, 4),
+  emptyBodyInlineDelayMs:  readInt('AUTO_EMPTY_BODY_RETRY_MS', 2500, 1000, 5000),
   maxBodyAttemptsPerEmail: readInt('AUTO_MAX_BODY_ATTEMPTS', 6, 2, 10),
 };
 
@@ -191,56 +168,29 @@ async function fetchJson(url, options = {}, timeoutMs = CONFIG.fetchTimeoutMs) {
 
 /* ═══════════════════════════════════════════════════════════════════════════
    BAGIAN 5 — ANALISIS & SKOR EMAIL
-   Mencegah email "Welcome" dari Guerrilla Mail / sistem ikut diproses.
    ═══════════════════════════════════════════════════════════════════════════ */
 const SYSTEM_SENDER_HINTS = [
-  'guerrillamail',
-  'mail.tm',
-  'mail.gw',
-  '1secmail',
-  'sharklasers',
-  'grr.la',
-  'guerrillamail.info',
-  'guerrillamail.biz',
-  'guerrillamail.org',
-  'guerrillamailblock',
+  'guerrillamail', 'mail.tm', 'mail.gw', '1secmail',
+  'sharklasers', 'grr.la', 'guerrillamail.info',
+  'guerrillamail.biz', 'guerrillamail.org', 'guerrillamailblock',
 ];
 
 const WELCOME_SUBJECT_PATTERNS = [
-  /welcome/i,
-  /selamat datang/i,
-  /thank you for using/i,
-  /random user/i,
-  /your temp/i,
-  /account created/i,
-  /email created/i,
-  /disposable/i,
-  /spam fighter/i,
+  /welcome/i, /selamat datang/i, /thank you for using/i,
+  /random user/i, /your temp/i, /account created/i,
+  /email created/i, /disposable/i, /spam fighter/i,
   /verify your account/i,
 ];
 
 const PRIORITY_SENDER_HINTS = [
-  'firebase',
-  'alightcreative',
-  'alight-creative',
-  'alight',
-  'accounts.google',
-  'no-reply',
-  'noreply',
-  'donotreply',
+  'firebase', 'alightcreative', 'alight-creative', 'alight',
+  'accounts.google', 'no-reply', 'noreply', 'donotreply',
 ];
 
 const PRIORITY_SUBJECT_PATTERNS = [
-  /sign[\s-]?in/i,
-  /log[\s-]?in/i,
-  /magic\s*link/i,
-  /alight/i,
-  /verif/i,
-  /confirm/i,
-  /security\s*code/i,
-  /your.*code/i,
-  /action\s*required/i,
-  /link/i,
+  /sign[\s-]?in/i, /log[\s-]?in/i, /magic\s*link/i, /alight/i,
+  /verif/i, /confirm/i, /security\s*code/i, /your.*code/i,
+  /action\s*required/i, /link/i,
 ];
 
 function analyzeEmail(message) {
@@ -249,22 +199,14 @@ function analyzeEmail(message) {
   const snippet = String(message.snippet || '');
   const combined = `${subject} ${snippet}`.toLowerCase();
 
-  /* Hard-skip: email sistem / welcome */
   if (SYSTEM_SENDER_HINTS.some(hint => from.includes(hint))) {
-    return {
-      score: -100,
-      reason: `pengirim sistem (${from.slice(0, 40)})`,
-    };
+    return { score: -100, reason: `pengirim sistem (${from.slice(0, 40)})` };
   }
 
   if (WELCOME_SUBJECT_PATTERNS.some(pattern => pattern.test(subject) || pattern.test(snippet))) {
-    return {
-      score: -100,
-      reason: `email welcome (${subject.slice(0, 40)})`,
-    };
+    return { score: -100, reason: `email welcome (${subject.slice(0, 40)})` };
   }
 
-  /* Skor prioritas */
   let score = 1;
 
   if (PRIORITY_SENDER_HINTS.some(hint => from.includes(hint))) {
@@ -277,10 +219,7 @@ function analyzeEmail(message) {
     score += 50;
   }
 
-  return {
-    score,
-    reason: score > 1 ? 'kandidat verifikasi' : 'netral',
-  };
+  return { score, reason: score > 1 ? 'kandidat verifikasi' : 'netral' };
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -332,9 +271,7 @@ function decodeBase64MimeBlocks(input) {
       if (/oobCode|firebase|alight/i.test(decoded)) {
         out.push(decoded);
       }
-    } catch (_) {
-      /* abaikan blok yang bukan base64 valid */
-    }
+    } catch (_) { /* abaikan */ }
   }
   return out.join('\n');
 }
@@ -368,21 +305,18 @@ function extractOobCode(input) {
   if (b64) variants.add(b64);
 
   for (const text of variants) {
-    /* Pola 1: oobCode=TOKEN / oobCode%3DTOKEN */
     let match = text.match(/oobCode(?:=|%3D|%253D)["']?([A-Za-z0-9_-]{10,})/i);
     if (match) {
       const code = sanitizeOobCode(match[1]);
       if (code) return code;
     }
 
-    /* Pola 2: JSON "oobCode": "TOKEN" */
     match = text.match(/["']?oobCode["']?\s*[:=]\s*["']([A-Za-z0-9_-]{10,})["']/i);
     if (match) {
       const code = sanitizeOobCode(match[1]);
       if (code) return code;
     }
 
-    /* Pola 3: mode=signIn ... oobCode=TOKEN */
     match = text.match(/mode=signIn[^"'\s]*?oobCode(?:=|%3D)([A-Za-z0-9_-]{10,})/i);
     if (match) {
       const code = sanitizeOobCode(match[1]);
@@ -406,7 +340,6 @@ function stripHtmlTags(html) {
 
 /* ═══════════════════════════════════════════════════════════════════════════
    BAGIAN 7 — DETEKSI BODY KOSONG
-   Termasuk kasus khas Guerrilla Mail: <pre></pre>
    ═══════════════════════════════════════════════════════════════════════════ */
 function isEffectivelyEmpty(body) {
   if (!body) return true;
@@ -414,13 +347,10 @@ function isEffectivelyEmpty(body) {
   const text = String(body).trim();
   if (!text) return true;
 
-  /* Kasus khas Guerrilla: <pre></pre> */
   if (/^<pre>\s*<\/pre>$/i.test(text)) return true;
 
-  /* HTML kosong */
   if (/^<html>[\s\S]*<body>\s*<\/body>[\s\S]*<\/html>$/i.test(text)) return true;
 
-  /* Terlalu pendek setelah strip HTML */
   const stripped = stripHtmlTags(text);
   if (stripped.length < 20 && /^[\s.…]+$/.test(stripped)) return true;
 
@@ -494,7 +424,6 @@ async function createMailTmLike(baseUrl, providerName) {
     },
 
     async fetchMessageContent(id) {
-      /* Coba endpoint JSON terlebih dahulu */
       try {
         const full = await fetchJson(
           `${baseUrl}/messages/${encodeURIComponent(id)}`,
@@ -509,11 +438,8 @@ async function createMailTmLike(baseUrl, providerName) {
 
         const joined = parts.filter(Boolean).join('\n');
         if (joined.trim()) return joined;
-      } catch (_) {
-        /* lanjut ke download raw */
-      }
+      } catch (_) { /* lanjut ke download raw */ }
 
-      /* Fallback: raw MIME */
       const raw = await fetchRaw(
         `${baseUrl}/messages/${encodeURIComponent(id)}/download`,
         { headers: authHeaders }
@@ -581,12 +507,10 @@ async function createGuerrilla() {
 
       const parts = [];
 
-      /* Prioritas 1: versi teks bersih */
       if (typeof data.mail_body_nohtml === 'string' && data.mail_body_nohtml.trim()) {
         parts.push(data.mail_body_nohtml);
       }
 
-      /* Prioritas 2: body HTML */
       if (typeof data.mail_body === 'string' && data.mail_body.trim()) {
         parts.push(data.mail_body);
 
@@ -594,7 +518,6 @@ async function createGuerrilla() {
         if (stripped) parts.push(stripped);
       }
 
-      /* Prioritas 3: objek mentah */
       if (data.mail_body && typeof data.mail_body === 'object') {
         parts.push(JSON.stringify(data.mail_body));
       }
@@ -650,7 +573,6 @@ async function pollProvider(account, deadline, state, log) {
       candidates.push({ message, analysis });
     }
 
-    /* Urutkan berdasarkan skor tertinggi */
     candidates.sort((a, b) => b.analysis.score - a.analysis.score);
 
     for (const { message, analysis } of candidates) {
@@ -677,7 +599,6 @@ async function pollProvider(account, deadline, state, log) {
         continue;
       }
 
-      /* Retry inline jika body kosong */
       if (isEffectivelyEmpty(body)) {
         for (let retry = 1; retry <= CONFIG.emptyBodyInlineRetries; retry++) {
           if (Date.now() >= deadline) break;
@@ -694,15 +615,12 @@ async function pollProvider(account, deadline, state, log) {
 
           try {
             body = await account.fetchMessageContent(message.id);
-          } catch (_) {
-            /* abaikan */
-          }
+          } catch (_) { /* abaikan */ }
 
           if (!isEffectivelyEmpty(body)) break;
         }
       }
 
-      /* Masih kosong setelah retry inline */
       if (isEffectivelyEmpty(body)) {
         const totalAttempts = (bodyAttempts.get(key) || 0) + 1;
         bodyAttempts.set(key, totalAttempts);
@@ -710,7 +628,6 @@ async function pollProvider(account, deadline, state, log) {
         const preview = String(body || '').replace(/\s+/g, ' ').slice(0, 100);
 
         if (totalAttempts < CONFIG.maxBodyAttemptsPerEmail) {
-          /* Belum habis jatah → jangan mark seen, coba lagi di poll berikutnya */
           log.push({
             step: 'warn',
             message: `Body tetap kosong (attempt ${totalAttempts}/${CONFIG.maxBodyAttemptsPerEmail}). Preview: ${preview || '<empty>'}. Akan dicoba lagi.`,
@@ -719,7 +636,6 @@ async function pollProvider(account, deadline, state, log) {
           continue;
         }
 
-        /* Sudah habis jatah → baru mark seen */
         seen.add(key);
         log.push({
           step: 'warn',
@@ -729,7 +645,6 @@ async function pollProvider(account, deadline, state, log) {
         continue;
       }
 
-      /* Coba ekstrak oobCode */
       const oobCode = extractOobCode(body);
 
       if (oobCode) {
@@ -772,7 +687,6 @@ router.post('/', async (req, res) => {
   const startedAt = Date.now();
   const deadline = startedAt + CONFIG.totalBudgetMs;
 
-  /* Validasi lib lokal */
   if (LIB_LOAD_ERROR) {
     return res.status(500).json({
       success: false,
@@ -789,18 +703,9 @@ router.post('/', async (req, res) => {
     );
 
     const providers = [
-      {
-        name: 'mail.tm',
-        create: () => createMailTmLike('https://api.mail.tm', 'mail.tm'),
-      },
-      {
-        name: 'mail.gw',
-        create: () => createMailTmLike('https://api.mail.gw', 'mail.gw'),
-      },
-      {
-        name: 'guerrilla',
-        create: () => createGuerrilla(),
-      },
+      { name: 'mail.tm', create: () => createMailTmLike('https://api.mail.tm', 'mail.tm') },
+      { name: 'mail.gw', create: () => createMailTmLike('https://api.mail.gw', 'mail.gw') },
+      { name: 'guerrilla', create: () => createGuerrilla() },
     ];
 
     const state = {
@@ -822,7 +727,6 @@ router.post('/', async (req, res) => {
 
       pushLog('init', `[${i + 1}/${providers.length}] Mencoba ${provider.name} (sisa ${toSeconds(budgetLeft)}s)`);
 
-      /* ── Buat akun email ── */
       let account = null;
 
       try {
@@ -833,7 +737,6 @@ router.post('/', async (req, res) => {
         continue;
       }
 
-      /* ── Kirim magic link dengan retry ── */
       let linkSent = false;
 
       for (let attempt = 1; attempt <= CONFIG.sendLinkAttempts; attempt++) {
@@ -866,11 +769,9 @@ router.post('/', async (req, res) => {
 
       if (!linkSent) continue;
 
-      /* ── Grace delay untuk antrean Firebase ── */
       pushLog('poll', `Menunggu ${CONFIG.graceDelayMs}ms untuk antrean Firebase...`);
       await sleep(CONFIG.graceDelayMs);
 
-      /* ── Window polling adaptif ── */
       const timeLeft = Math.max(0, deadline - Date.now() - CONFIG.reserveAuthMs);
       const weighted = i === 0
         ? Math.floor(timeLeft * 0.65)
@@ -900,7 +801,6 @@ router.post('/', async (req, res) => {
       pushLog('warn', `${provider.name}: email verifikasi tidak masuk dalam ${toSeconds(pollBudget)}s`);
     }
 
-    /* ── Jika tidak ada email yang ditemukan ── */
     if (!found) {
       const elapsed = toSeconds(Date.now() - startedAt);
       const msg = `Email verifikasi tidak diterima dari semua provider dalam ${elapsed}s. Coba lagi, naikkan AUTO_TOTAL_BUDGET_MS, atau gunakan Manual Mode.`;
@@ -918,7 +818,6 @@ router.post('/', async (req, res) => {
     const finalEmail = found.account.address;
     const finalProvider = found.account.provider;
 
-    /* ── Verifikasi oobCode ke Firebase ── */
     pushLog('verify', `Memverifikasi oobCode (${found.oobCode.slice(0, 12)}...)`);
 
     let verification = null;
@@ -948,7 +847,6 @@ router.post('/', async (req, res) => {
 
     pushLog('verify', 'Verifikasi berhasil');
 
-    /* ── Aktivasi premium ── */
     pushLog('premium', 'Mengaktifkan premium...');
 
     let premium;
@@ -998,9 +896,7 @@ router.post('/', async (req, res) => {
         subscriptionType: 'Yearly VIP License',
         activatedAt: now.toISOString(),
         validUntil: until.toLocaleDateString('id-ID', {
-          year: 'numeric',
-          month: 'long',
-          day: 'numeric',
+          year: 'numeric', month: 'long', day: 'numeric',
         }),
         idToken: verification.id,
         refreshToken: verification.ref,
