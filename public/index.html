@@ -8,75 +8,12 @@
   <title>IRGXYMODS — Alight Motion Premium Activation</title>
   <link rel="preload" href="/style.css" as="style">
   <link rel="stylesheet" href="/style.css">
-  <style>
-    /* Inline safety styles: memastikan link inbox selalu tampil rapi
-       walau style.css belum ter-update (backward-safe). */
-    .email-link-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      flex-wrap: wrap;
-      margin: -6px 0 16px;
-      padding: 10px 12px;
-      background: linear-gradient(135deg, rgba(94, 194, 105, 0.08), rgba(212, 175, 106, 0.06));
-      border: 1px solid rgba(94, 194, 105, 0.28);
-      border-radius: 8px;
-      animation: fade-up .35s var(--ease);
-    }
-    .email-link-row.hide { display: none !important; }
-    .email-link-label {
-      font-size: 10px;
-      letter-spacing: 0.12em;
-      text-transform: uppercase;
-      color: var(--gold, #d4af6a);
-      font-weight: 700;
-    }
-    .email-link-anchor {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 7px 13px;
-      border-radius: 6px;
-      background: linear-gradient(135deg, var(--gold, #d4af6a) 0%, #b8924a 100%);
-      color: #1a1206;
-      font-family: var(--font-body, monospace);
-      font-size: 11.5px;
-      font-weight: 700;
-      letter-spacing: 0.04em;
-      text-decoration: none;
-      box-shadow: 0 0 18px rgba(212, 175, 106, 0.18);
-      transition: transform .25s var(--ease), box-shadow .25s var(--ease);
-      white-space: nowrap;
-    }
-    .email-link-anchor:hover {
-      transform: translateY(-1px);
-      box-shadow: 0 0 26px rgba(212, 175, 106, 0.32);
-    }
-    .email-link-anchor.disabled,
-    .email-link-anchor[aria-disabled="true"] {
-      opacity: 0.5;
-      pointer-events: none;
-      filter: grayscale(0.5);
-      box-shadow: none;
-    }
-    .inbox-quick-link {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      margin: -4px 0 18px;
-      border-color: rgba(212, 175, 106, 0.4);
-      color: var(--gold, #d4af6a);
-      background: rgba(212, 175, 106, 0.06);
-      text-decoration: none;
-    }
-    .inbox-quick-link:hover {
-      border-color: var(--gold, #d4af6a);
-      box-shadow: 0 0 22px rgba(212, 175, 106, 0.18);
-    }
-  </style>
 </head>
 <body>
+
+  <!-- ============ MODERN ANIMATION ELEMENTS (injected visually) ============ -->
+  <div class="scroll-progress" id="scrollProgress" aria-hidden="true"></div>
+  <div class="cursor-glow" id="cursorGlow" aria-hidden="true"></div>
 
   <!-- ============ NAVBAR ============ -->
   <nav class="navbar" id="navbar">
@@ -244,10 +181,9 @@
             <span class="result-check" aria-hidden="true">✓</span> PREMIUM ACTIVE
           </div>
 
-          <!-- ============ INBOX BANNER (tetap dipertahankan) ============ -->
           <div class="inbox-banner hide" id="arInboxBanner">
             <div class="inbox-info">
-              <span class="inbox-label">📬 Inbox used for activation</span>
+              <span class="inbox-label">Inbox used for activation</span>
               <span class="inbox-email" id="arInboxEmail">—</span>
             </div>
             <div class="inbox-actions">
@@ -261,9 +197,8 @@
           <div class="kv-grid">
             <div class="kv-row"><span class="kv-key">email</span><span class="kv-val" id="arEmail">—</span></div>
 
-            <!-- ============ NEW: LINK URL PENYEDIA EMAIL DI BAWAH EMAIL ============ -->
             <div class="email-link-row hide" id="arEmailLinkRow">
-              <span class="email-link-label">📬 Provider inbox website</span>
+              <span class="email-link-label">Provider inbox website</span>
               <a class="email-link-anchor" id="arEmailLink" href="#" target="_blank" rel="noopener noreferrer">
                 Open Provider Inbox →
               </a>
@@ -300,7 +235,6 @@
         <div class="step-item" data-step="3"><span class="step-num">03</span> Done</div>
       </div>
 
-      <!-- Step 1 -->
       <div class="manual-panel" id="step1" data-reveal>
         <h3 class="panel-title">Enter your email</h3>
         <p class="panel-hint">We'll send a magic link. No password needed.</p>
@@ -310,7 +244,6 @@
         <div class="msg" id="msg1" role="status" aria-live="polite"></div>
       </div>
 
-      <!-- Step 2 -->
       <div class="manual-panel hide" id="step2">
         <h3 class="panel-title">Paste the link</h3>
         <p class="panel-hint">
@@ -331,7 +264,6 @@
         <div class="msg" id="msg2" role="status" aria-live="polite"></div>
       </div>
 
-      <!-- Step 3 -->
       <div class="manual-panel hide" id="step3">
         <div class="result-card">
           <div class="result-head">
@@ -340,9 +272,8 @@
           <div class="kv-grid">
             <div class="kv-row"><span class="kv-key">email</span><span class="kv-val" id="mrEmail">—</span></div>
 
-            <!-- ============ NEW: LINK URL PENYEDIA EMAIL MANUAL STEP 3 ============ -->
             <div class="email-link-row hide" id="mrEmailLinkRow">
-              <span class="email-link-label">📬 Provider inbox website</span>
+              <span class="email-link-label">Provider inbox website</span>
               <a class="email-link-anchor" id="mrEmailLink" href="#" target="_blank" rel="noopener noreferrer">
                 Open Provider Inbox →
               </a>
@@ -483,7 +414,66 @@
 
     const $  = id => document.getElementById(id);
     const $$ = (sel, ctx = document) => Array.from(ctx.querySelectorAll(sel));
-    const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+    /* ============================================================
+       SCROLL PROGRESS BAR (v25)
+    ============================================================ */
+    const scrollProgress = $('scrollProgress');
+    const updateScrollProgress = () => {
+      if (!scrollProgress) return;
+      const docEl = document.documentElement;
+      const scrollTop = window.scrollY || docEl.scrollTop || 0;
+      const scrollHeight = (docEl.scrollHeight || 0) - (docEl.clientHeight || 0);
+      const pct = scrollHeight > 0 ? (scrollTop / scrollHeight) * 100 : 0;
+      scrollProgress.style.width = Math.max(0, Math.min(100, pct)) + '%';
+    };
+    window.addEventListener('scroll', updateScrollProgress, { passive: true });
+    window.addEventListener('resize', updateScrollProgress, { passive: true });
+    updateScrollProgress();
+
+    /* ============================================================
+       CURSOR SPOTLIGHT (v25)
+       Hanya aktif untuk device dengan pointer halus (desktop)
+    ============================================================ */
+    const cursorGlow = $('cursorGlow');
+    const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+    if (cursorGlow && finePointer) {
+      let rafId = null;
+      let targetX = 0, targetY = 0;
+      let curX = 0, curY = 0;
+
+      document.addEventListener('mousemove', (e) => {
+        targetX = e.clientX;
+        targetY = e.clientY;
+        if (!cursorGlow.classList.contains('active')) {
+          cursorGlow.classList.add('active');
+        }
+        if (!rafId) {
+          rafId = requestAnimationFrame(function tick() {
+            curX += (targetX - curX) * 0.22;
+            curY += (targetY - curY) * 0.22;
+            cursorGlow.style.transform = `translate3d(${curX}px, ${curY}px, 0) translate(-50%, -50%)`;
+            if (Math.abs(targetX - curX) > 0.5 || Math.abs(targetY - curY) > 0.5) {
+              rafId = requestAnimationFrame(tick);
+            } else {
+              rafId = null;
+            }
+          });
+        }
+      }, { passive: true });
+
+      document.addEventListener('mouseleave', () => {
+        cursorGlow.classList.remove('active');
+      });
+
+      // Tekan klik → efek pulse (scale)
+      document.addEventListener('mousedown', () => {
+        cursorGlow.style.transition = 'opacity .2s ease, transform .2s ease';
+      });
+      document.addEventListener('mouseup', () => {
+        cursorGlow.style.transition = '';
+      });
+    }
 
     /* ============================================================
        TOAST / MSG HELPERS
@@ -552,14 +542,12 @@
     $$('[data-copy-target]').forEach(bindCopyButton);
 
     /* ============================================================
-       INBOX URL BUILDERS (v23+)
-       Mapping lengkap berdasarkan provider DAN domain email.
+       INBOX URL BUILDERS
     ============================================================ */
     function buildProviderInboxUrl(provider, email) {
       const p = String(provider || '').toLowerCase();
       const e = encodeURIComponent(String(email || ''));
 
-      // 1) Prioritas utama: provider yang diketahui
       const providerMap = {
         'receivemail':  'https://receivemail.dev/',
         'neverla':      `https://mail.neverla.web.id/?address=${e}`,
@@ -578,51 +566,34 @@
       };
       if (providerMap[p]) return providerMap[p];
 
-      // 2) Fallback: deteksi dari domain email
       const parts = String(email || '').split('@');
       if (parts.length < 2) return null;
       const domain = parts[1].toLowerCase();
 
-      // Domain yang dikelola mydisposable.email
       if (domain === 'brightlanepapers.info' || domain === 'quietmeadow.in' ||
           domain === 'mydisposable.email' || domain.endsWith('.brightlanepapers.info')) {
         return `https://mydisposable.email/?address=${e}`;
       }
-
-      // Domain yang dikelola neverla
       if (domain === 'neverla.web.id' || domain.endsWith('.neverla.web.id')) {
         return `https://mail.neverla.web.id/?address=${e}`;
       }
-
-      // Domain receivemail
       if (domain === 'receivemail.dev' || domain.endsWith('.receivemail.dev')) {
         return 'https://receivemail.dev/';
       }
-
-      // Domain Guerrilla Mail
       if (['guerrillamail.com', 'guerrillamailblock.com', 'sharklasers.com',
            'grr.la', 'guerrillamail.info', 'guerrillamail.biz',
            'guerrillamail.org', 'guerrillamail.net'].includes(domain)) {
         return 'https://www.guerrillamail.com/inbox';
       }
-
-      // Domain Mail.tm / Mail.gw
       if (domain === 'mail.tm' || domain.endsWith('.mail.tm')) return 'https://mail.tm/';
       if (domain === 'mail.gw' || domain.endsWith('.mail.gw')) return 'https://mail.gw/';
-
-      // Domain Maildrop
       if (domain === 'maildrop.cc') return `https://maildrop.cc/inbox/${e}`;
-
-      // Domain DropMail
       if (domain === 'dropmail.me') return 'https://dropmail.me/';
-
-      // Domain Tempmail.lol
       if (domain === 'tempmail.lol') return 'https://tempmail.lol/';
 
       return null;
     }
 
-    // User's webmail (manual mode) → webmail URL
     function buildUserInboxUrl(email) {
       const parts = String(email || '').split('@');
       if (parts.length < 2) return null;
@@ -646,8 +617,7 @@
     }
 
     /* ============================================================
-       INLINE EMAIL → PROVIDER LINK CONTROLS
-       Menampilkan URL penyedia inbox tepat di bawah email.
+       EMAIL → PROVIDER LINK
     ============================================================ */
     function populateEmailLink(rowEl, anchorEl, email, provider, explicitUrl) {
       if (!rowEl || !anchorEl) return;
@@ -690,7 +660,7 @@
     }
 
     /* ============================================================
-       INBOX BANNER CONTROLS (dipertahankan dari v22)
+       INBOX BANNER CONTROLS
     ============================================================ */
     function populateInboxBanner(data) {
       const banner = $('arInboxBanner');
@@ -720,7 +690,7 @@
         link.classList.add('disabled');
         link.setAttribute('aria-disabled', 'true');
         link.textContent = 'Inbox link N/A';
-        link.title = 'No web inbox available for this provider — use Copy to save the address';
+        link.title = 'No web inbox available — use Copy to save the address';
       }
 
       banner.classList.remove('hide');
@@ -1048,7 +1018,7 @@
       autoResult.classList.add('hide');
       autoProgress.classList.add('hide');
       resetInboxBanner();
-      resetEmailLink($('arEmailLinkRow'), $('arEmailLink')); // NEW: reset link di bawah email
+      resetEmailLink($('arEmailLinkRow'), $('arEmailLink'));
     }
 
     autoBtn.addEventListener('click', async () => {
@@ -1086,10 +1056,7 @@
           $('arValid').textContent = d.validUntil || '—';
           $('arToken').textContent = d.idToken || '—';
 
-          // Populate inbox banner
           populateInboxBanner(d);
-
-          // NEW: Populate link URL tepat di bawah email
           populateEmailLink(
             $('arEmailLinkRow'),
             $('arEmailLink'),
@@ -1156,7 +1123,6 @@
       }
     }
 
-    // ---- Step 1: send link ----
     $('sendLinkBtn').addEventListener('click', async () => {
       const email = $('emailInput').value.trim().toLowerCase();
       clearMsg('msg1');
@@ -1209,7 +1175,6 @@
       }
     });
 
-    // ---- Step 2: back / verify ----
     $('backBtn').addEventListener('click', () => {
       clearMsg('msg2');
       gotoStep(1);
@@ -1250,7 +1215,6 @@
           $('mrValid').textContent = d.validUntil || '—';
           $('mrToken').textContent = d.idToken || '—';
 
-          // NEW: Populate link URL di bawah email (Step 3)
           populateEmailLink(
             $('mrEmailLinkRow'),
             $('mrEmailLink'),
@@ -1286,9 +1250,7 @@
         openMailLink.removeAttribute('title');
       }
 
-      // NEW: reset link di bawah email manual
       resetEmailLink($('mrEmailLinkRow'), $('mrEmailLink'));
-
       gotoStep(1);
       $('emailInput').focus();
     });
