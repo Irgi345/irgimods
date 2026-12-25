@@ -3,17 +3,19 @@
   ║  IRGXYMODS — AUTO PREMIUM ENGINE                                         ║
   ║  File        : app/api/auto/route.js                                     ║
   ║  Endpoint    : POST /api/auto                                            ║
-  ║  Version     : 22.0.0 — SUPER MAX (Clean 3-Provider + Accurate Extract)  ║
+  ║  Version     : 23.0.0 — SUPER MAX (3 Provider + Inbox URL Sync)          ║
   ╠══════════════════════════════════════════════════════════════════════════╣
-  ║  Perbaikan v22:                                                          ║
-  ║    • Hapus provider yang gagal/tidak terkirim:                           ║
-  ║      nenzmail, tempboxy, mail.tm, mail.gw, guerrilla                     ║
-  ║    • Pertahankan & perbaiki 3 provider terbukti:                         ║
-  ║      receivemail.dev, neverla.web.id, brightlanepapers.info              ║
-  ║    • receivemail: fetch detail /messages/:id + ekstraksi body multi-field║
-  ║    • neverla & mydisposable: ekstraksi nested data/message + retry       ║
-  ║    • pollProvider: body ada tapi oobCode belum ada → tidak langsung seen ║
-  ║    • extractOobCode: pola Firebase action URL + decode multi-pass        ║
+  ║  Perbaikan v23 (dari v22):                                               ║
+  ║    • Tambah helper buildInboxUrl() untuk frontend inbox link             ║
+  ║    • Field baru data.inboxUrl di response (opsional, backward-compat)    ║
+  ║    • Frontend #arInboxLink sekarang bisa buka inbox terautentikasi       ║
+  ║    • Tidak mengubah field response lama — strict contract maintained     ║
+  ║    • Semua perbaikan v22 dipertahankan:                                  ║
+  ║      - 3 provider terbukti (receivemail, neverla, mydisposable)          ║
+  ║      - collectBodyFromObject() multi-field extraction                    ║
+  ║      - Multi-URL detail endpoint fallback                                ║
+  ║      - extractOobCode() dengan 6 pola Firebase                           ║
+  ║      - Retry adil ketika body ada tapi oobCode belum ketemu              ║
   ╚══════════════════════════════════════════════════════════════════════════╝
 */
 
@@ -43,7 +45,7 @@ try {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   BAGIAN 2 — KONFIGURASI (v22)
+   BAGIAN 2 — KONFIGURASI (v23)
    ═══════════════════════════════════════════════════════════════════════════ */
 function readInt(envKey, defaultValue, min, max) {
   const raw = Number(process.env[envKey]);
@@ -82,7 +84,35 @@ function randomName(prefix, len) {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   BAGIAN 4 — HTTP HELPER
+   BAGIAN 4 — INBOX URL BUILDER (v23 — new)
+   Menghasilkan URL web inbox temp email untuk frontend "Open Inbox →".
+   Prioritas: account.inboxUrl → provider map → null (frontend akan hide).
+   ═══════════════════════════════════════════════════════════════════════════ */
+function buildInboxUrl(provider, address, account) {
+  if (account && typeof account.inboxUrl === 'string' && account.inboxUrl) {
+    return account.inboxUrl;
+  }
+  const p = String(provider || '').toLowerCase();
+  const e = encodeURIComponent(String(address || ''));
+  const inboxMap = {
+    // Provider dengan dukungan direct address query param
+    'neverla':      `https://mail.neverla.web.id/?address=${e}`,
+    'mydisposable': `https://mydisposable.email/?address=${e}`,
+    // Provider yang web inbox-nya butuh login/interaksi manual
+    'receivemail':  'https://receivemail.dev/',
+    'mail.tm':      'https://mail.tm/',
+    'mail.gw':      'https://mail.gw/',
+    'guerrilla':    'https://www.guerrillamail.com/inbox',
+    'maildrop':     `https://maildrop.cc/inbox/${e}`,
+    'tempmail.lol': 'https://tempmail.lol/',
+    'nenzmail':     'https://nenzmail.com/',
+    'tempboxy':     'https://tempboxy.com/',
+  };
+  return inboxMap[p] || null;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   BAGIAN 5 — HTTP HELPER
    ═══════════════════════════════════════════════════════════════════════════ */
 async function fetchRaw(url, options = {}, timeoutMs = CONFIG.fetchTimeoutMs, cookieJar = null) {
   const controller = new AbortController();
@@ -144,8 +174,7 @@ async function fetchJson(url, options = {}, timeoutMs = CONFIG.fetchTimeoutMs, c
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   BAGIAN 5 — EKSTRAKSI BODY MULTI-FIELD (v22)
-   Mencari teks/HTML dari berbagai kemungkinan struktur respons API.
+   BAGIAN 6 — EKSTRAKSI BODY MULTI-FIELD (v22+)
    ═══════════════════════════════════════════════════════════════════════════ */
 function stripHtmlTags(html) {
   if (!html) return '';
@@ -184,7 +213,6 @@ function collectBodyFromObject(obj, depth = 0) {
     }
   }
 
-  // Cek nested wrapper umum
   for (const wrapper of ['data', 'message', 'email', 'mail', 'item', 'result']) {
     if (obj[wrapper] && typeof obj[wrapper] === 'object') {
       const nested = collectBodyFromObject(obj[wrapper], depth + 1);
@@ -207,7 +235,7 @@ function isEffectivelyEmpty(body) {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   BAGIAN 6 — ANALISIS & SKOR EMAIL
+   BAGIAN 7 — ANALISIS & SKOR EMAIL
    ═══════════════════════════════════════════════════════════════════════════ */
 const SYSTEM_SENDER_HINTS = [
   'guerrillamail', 'mail.tm', 'mail.gw', 'grabmail', 'catchmail',
@@ -259,7 +287,7 @@ function analyzeEmail(message) {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   BAGIAN 7 — DEKODER & EKSTRAKSI oobCode MULTI-PASS (v22: diperluas)
+   BAGIAN 8 — DEKODER & EKSTRAKSI oobCode MULTI-PASS (v22+)
    ═══════════════════════════════════════════════════════════════════════════ */
 function decodeQuotedPrintable(input) {
   return String(input)
@@ -360,10 +388,10 @@ function extractOobCode(input) {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   BAGIAN 8 — PROVIDER EMAIL (v22: hanya 3 provider terbukti)
+   BAGIAN 9 — PROVIDER EMAIL (v23: hanya 3 provider terbukti)
    ═══════════════════════════════════════════════════════════════════════════ */
 
-/* ── 8.1 Receivemail.dev (v22: detail endpoint + multi-field) ────────────── */
+/* ── 9.1 Receivemail.dev ─────────────────────────────────────────────────── */
 async function createReceivemail() {
   const create = await fetchJson('https://receivemail.dev/mailboxes', {
     method: 'POST',
@@ -402,14 +430,14 @@ async function createReceivemail() {
     },
 
     async fetchMessageContent(id) {
-      // v22: coba detail endpoint dulu agar body lengkap (HTML link Firebase)
+      // Coba detail endpoint dulu
       try {
         const detail = await fetchJson(`${baseUrl}/messages/${encodeURIComponent(id)}`, { headers: authHeaders });
         const body = collectBodyFromObject(detail);
         if (!isEffectivelyEmpty(body)) return body;
-      } catch (_) { /* lanjut ke list */ }
+      } catch (_) { /* fallback ke list */ }
 
-      // Fallback: list endpoint, cari berdasarkan id
+      // Fallback: list endpoint
       try {
         const data = await fetchJson(`${baseUrl}/messages`, { headers: authHeaders });
         const list = (data && (data.messages || data.data)) || [];
@@ -425,7 +453,7 @@ async function createReceivemail() {
   };
 }
 
-/* ── 8.2 Neverla Mail (v22: nested data/message + retry) ─────────────────── */
+/* ── 9.2 Neverla Mail ────────────────────────────────────────────────────── */
 const NEVERLA_API = 'https://mail.neverla.web.id/v1';
 
 async function createNeverlaMail() {
@@ -456,7 +484,6 @@ async function createNeverlaMail() {
     },
 
     async fetchMessageContent(id) {
-      // v22: coba beberapa bentuk endpoint detail
       const urls = [
         `${NEVERLA_API}/mailbox/message?address=${encodeURIComponent(address)}&id=${encodeURIComponent(id)}`,
         `${NEVERLA_API}/mailbox/messages/${encodeURIComponent(id)}?address=${encodeURIComponent(address)}`,
@@ -471,7 +498,6 @@ async function createNeverlaMail() {
         } catch (_) { /* coba url berikutnya */ }
       }
 
-      // Fallback: list endpoint + cari id
       try {
         const data = await fetchJson(
           `${NEVERLA_API}/mailbox?address=${encodeURIComponent(address)}`,
@@ -490,7 +516,7 @@ async function createNeverlaMail() {
   };
 }
 
-/* ── 8.3 MyDisposable / brightlanepapers.info (v22) ──────────────────────── */
+/* ── 9.3 MyDisposable / brightlanepapers.info ────────────────────────────── */
 const MYDISPOSABLE_API = 'https://mydisposable.email/api/v1';
 
 async function createDisposableEmail() {
@@ -534,7 +560,6 @@ async function createDisposableEmail() {
         } catch (_) { /* coba url berikutnya */ }
       }
 
-      // Fallback list
       try {
         const data = await fetchJson(
           `${MYDISPOSABLE_API}/inbox?address=${encodeURIComponent(address)}`,
@@ -554,7 +579,7 @@ async function createDisposableEmail() {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   BAGIAN 9 — POLLING INBOX (v22: retry adil untuk body ada tapi belum oobCode)
+   BAGIAN 10 — POLLING INBOX (v22+): retry adil untuk body ada tapi no oobCode
    ═══════════════════════════════════════════════════════════════════════════ */
 async function pollProvider(account, deadline, state, log) {
   const { seen, bodyAttempts } = state;
@@ -611,7 +636,7 @@ async function pollProvider(account, deadline, state, log) {
         continue;
       }
 
-      // v22: body kosong → inline retry agresif
+      // Body kosong → inline retry agresif
       if (isEffectivelyEmpty(body)) {
         for (let retry = 1; retry <= CONFIG.emptyBodyInlineRetries; retry++) {
           if (Date.now() >= deadline) break;
@@ -652,7 +677,7 @@ async function pollProvider(account, deadline, state, log) {
         continue;
       }
 
-      // v22: body ADA — coba ekstrak oobCode
+      // Body ADA → coba ekstrak oobCode
       const oobCode = extractOobCode(body);
       if (oobCode) {
         seen.add(key);
@@ -664,7 +689,7 @@ async function pollProvider(account, deadline, state, log) {
         return { oobCode, message, account };
       }
 
-      // v22: body ADA tapi oobCode belum ketemu → JANGAN langsung seen, retry dulu
+      // Body ADA tapi oobCode belum ketemu → retry, jangan langsung seen
       const totalAttempts = (bodyAttempts.get(key) || 0) + 1;
       bodyAttempts.set(key, totalAttempts);
       const preview = String(body || '').replace(/\s+/g, ' ').slice(0, 100);
@@ -696,7 +721,7 @@ async function pollProvider(account, deadline, state, log) {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   BAGIAN 10 — HANDLER UTAMA POST /api/auto (v22: 3 provider terbukti)
+   BAGIAN 11 — HANDLER UTAMA POST /api/auto (v23)
    ═══════════════════════════════════════════════════════════════════════════ */
 router.post('/', async (req, res) => {
   const log = [];
@@ -717,11 +742,10 @@ router.post('/', async (req, res) => {
   try {
     pushLog(
       'init',
-      `Auto mode v22 (3 provider terbukti) dimulai (budget ${toSeconds(CONFIG.totalBudgetMs)}s, poll max ${toSeconds(CONFIG.maxPollPerProviderMs)}s/provider)`
+      `Auto mode v23 (3 provider terbukti) dimulai (budget ${toSeconds(CONFIG.totalBudgetMs)}s, poll max ${toSeconds(CONFIG.maxPollPerProviderMs)}s/provider)`
     );
 
-    // v22: HANYA 3 provider yang terbukti menerima email Alight Creative.
-    // Provider yang gagal/tidak terkirim (nenzmail, tempboxy, mail.tm, mail.gw, guerrilla) dihapus.
+    // v23: 3 provider terbukti menerima email Alight Creative (lihat log v21–v22)
     const providers = [
       { name: 'receivemail',  create: () => createReceivemail() },
       { name: 'neverla',      create: () => createNeverlaMail() },
@@ -852,6 +876,9 @@ router.post('/', async (req, res) => {
     if (premium.ok) pushLog('done', `Premium aktif! order: ${premium.order}`);
     else pushLog('warn', `Login berhasil, aktivasi premium gagal: ${premium.why}`);
 
+    // v23: inbox URL untuk frontend banner
+    const inboxUrl = buildInboxUrl(finalProvider, finalEmail, found.account);
+
     return res.json({
       success: Boolean(premium.ok),
       message: premium.ok
@@ -861,6 +888,7 @@ router.post('/', async (req, res) => {
         stats,
         email: finalEmail,
         provider: finalProvider,
+        inboxUrl,                                                     // ← v23 NEW
         uid: verification.uid,
         orderId: premium.order || null,
         status: premium.ok ? 'ACTIVE' : 'INACTIVE',
