@@ -176,6 +176,21 @@
           <div class="result-head">
             <span class="result-check" aria-hidden="true">✓</span> PREMIUM ACTIVE
           </div>
+
+          <!-- ============ NEW: INBOX BANNER ============ -->
+          <div class="inbox-banner hide" id="arInboxBanner">
+            <div class="inbox-info">
+              <span class="inbox-label">📬 Inbox used for activation</span>
+              <span class="inbox-email" id="arInboxEmail">—</span>
+            </div>
+            <div class="inbox-actions">
+              <button class="btn btn-secondary btn-xs" id="arCopyEmail" type="button" aria-label="Copy email address">Copy</button>
+              <a class="btn btn-gold btn-sm" id="arInboxLink" target="_blank" rel="noopener noreferrer" href="#">
+                Open Inbox →
+              </a>
+            </div>
+          </div>
+
           <div class="kv-grid">
             <div class="kv-row"><span class="kv-key">email</span><span class="kv-val" id="arEmail">—</span></div>
             <div class="kv-row"><span class="kv-key">uid</span><span class="kv-val" id="arUid">—</span></div>
@@ -225,6 +240,13 @@
         <p class="panel-hint">
           Link sent to <span class="highlight" id="sentEmail">—</span>. Copy from your email and paste here.
         </p>
+
+        <!-- ============ NEW: OPEN YOUR EMAIL QUICK LINK ============ -->
+        <a class="btn btn-secondary btn-sm inbox-quick-link" id="openMailLink"
+           target="_blank" rel="noopener noreferrer" href="#" style="display:none;">
+          📬 Open your email →
+        </a>
+
         <label class="field-label" for="linkInput">Verification link or oobCode</label>
         <input class="field-input" id="linkInput" type="text" placeholder="https://... or oobCode" autocomplete="off" spellcheck="false">
         <div class="btn-row">
@@ -445,6 +467,121 @@
     }
 
     $$('[data-copy-target]').forEach(bindCopyButton);
+
+    /* ============================================================
+       INBOX URL BUILDERS (new)
+    ============================================================ */
+    // Temp email provider → inbox URL
+    function buildProviderInboxUrl(provider, email) {
+      const p = String(provider || '').toLowerCase();
+      const e = encodeURIComponent(String(email || ''));
+      const map = {
+        'receivemail':  'https://receivemail.dev/',
+        'neverla':      'https://mail.neverla.web.id/',
+        'mydisposable': 'https://mydisposable.email/',
+        'guerrilla':    'https://www.guerrillamail.com/inbox',
+        'mail.tm':      'https://mail.tm/',
+        'mail.gw':      'https://mail.gw/',
+        'grabmail':     'https://grabmail.io/',
+        'catchmail':    'https://catchmail.io/',
+        'maildrop':     `https://maildrop.cc/inbox/${e}`,
+        'dropmail':     'https://dropmail.me/',
+        'tempmail.lol': 'https://tempmail.lol/',
+        'nenzmail':     'https://nenzmail.com/',
+        'tempboxy':     'https://tempboxy.com/',
+      };
+      return map[p] || null;
+    }
+
+    // User's webmail (manual mode) → webmail URL
+    function buildUserInboxUrl(email) {
+      const parts = String(email || '').split('@');
+      if (parts.length < 2) return null;
+      const domain = parts[1].toLowerCase();
+      const map = {
+        'gmail.com':      'https://mail.google.com/',
+        'googlemail.com': 'https://mail.google.com/',
+        'outlook.com':    'https://outlook.live.com/mail/',
+        'hotmail.com':    'https://outlook.live.com/mail/',
+        'live.com':       'https://outlook.live.com/mail/',
+        'yahoo.com':      'https://mail.yahoo.com/',
+        'ymail.com':      'https://mail.yahoo.com/',
+        'proton.me':      'https://mail.proton.me/',
+        'protonmail.com': 'https://mail.proton.me/',
+        'icloud.com':     'https://www.icloud.com/mail/',
+      };
+      for (const key of Object.keys(map)) {
+        if (domain === key || domain.endsWith('.' + key)) return map[key];
+      }
+      return null;
+    }
+
+    /* ============================================================
+       INBOX BANNER CONTROLS (new)
+    ============================================================ */
+    function populateInboxBanner(data) {
+      const banner = $('arInboxBanner');
+      const emailEl = $('arInboxEmail');
+      const link = $('arInboxLink');
+      if (!banner || !emailEl || !link) return;
+
+      const email = (data && data.email) || '';
+      if (!email || email === '—') {
+        banner.classList.add('hide');
+        return;
+      }
+
+      emailEl.textContent = email;
+
+      // Backend inboxUrl takes priority; fallback to frontend map
+      const url = (data && data.inboxUrl) || buildProviderInboxUrl(data.provider, email);
+
+      if (url) {
+        link.href = url;
+        link.classList.remove('disabled');
+        link.removeAttribute('aria-disabled');
+        link.textContent = 'Open Inbox →';
+        link.title = 'Open inbox of ' + email;
+      } else {
+        link.href = '#';
+        link.classList.add('disabled');
+        link.setAttribute('aria-disabled', 'true');
+        link.textContent = 'Inbox link N/A';
+        link.title = 'No web inbox available for this provider — use Copy to save the address';
+      }
+
+      banner.classList.remove('hide');
+    }
+
+    function resetInboxBanner() {
+      const banner = $('arInboxBanner');
+      const emailEl = $('arInboxEmail');
+      const link = $('arInboxLink');
+      if (banner) banner.classList.add('hide');
+      if (emailEl) emailEl.textContent = '—';
+      if (link) {
+        link.href = '#';
+        link.classList.remove('disabled');
+        link.removeAttribute('aria-disabled');
+        link.textContent = 'Open Inbox →';
+        link.removeAttribute('title');
+      }
+    }
+
+    $('arCopyEmail')?.addEventListener('click', async () => {
+      const email = $('arInboxEmail')?.textContent?.trim() || '';
+      if (!email || email === '—') return;
+      const ok = await copyText(email);
+      const btn = $('arCopyEmail');
+      const orig = btn.textContent;
+      btn.textContent = ok ? '✓' : '✗';
+      btn.classList.toggle('copied', ok);
+      btn.classList.toggle('copy-fail', !ok);
+      setTimeout(() => {
+        btn.textContent = orig;
+        btn.classList.remove('copied', 'copy-fail');
+      }, 1500);
+    });
 
     /* ============================================================
        NAVBAR: scroll state + active link + mobile drawer
@@ -744,6 +881,7 @@
       autoLog.innerHTML = '';
       autoResult.classList.add('hide');
       autoProgress.classList.add('hide');
+      resetInboxBanner(); // new
     }
 
     autoBtn.addEventListener('click', async () => {
@@ -782,6 +920,10 @@
           $('arOrder').textContent = d.orderId || '—';
           $('arValid').textContent = d.validUntil || '—';
           $('arToken').textContent = d.idToken || '—';
+
+          // NEW: populate inbox banner
+          populateInboxBanner(d);
+
           autoResult.classList.remove('hide');
           autoResult.classList.add('revealed');
 
@@ -867,6 +1009,20 @@
         if (j.success) {
           setMsg('msg1', j.message || 'Link sent — check your email.', true);
           $('sentEmail').textContent = email;
+
+          // NEW: populate "Open your email" quick link
+          const openMailLink = $('openMailLink');
+          const userInbox = buildUserInboxUrl(email);
+          if (userInbox) {
+            openMailLink.href = userInbox;
+            openMailLink.style.display = 'inline-flex';
+            openMailLink.title = 'Open ' + (email.split('@')[1] || 'email provider');
+          } else {
+            openMailLink.style.display = 'none';
+            openMailLink.href = '#';
+            openMailLink.removeAttribute('title');
+          }
+
           setTimeout(() => {
             gotoStep(2);
             clearMsg('msg1');
@@ -941,6 +1097,13 @@
       $('sentEmail').textContent = '—';
       clearMsg('msg1');
       clearMsg('msg2');
+      // NEW: reset quick link
+      const openMailLink = $('openMailLink');
+      if (openMailLink) {
+        openMailLink.style.display = 'none';
+        openMailLink.href = '#';
+        openMailLink.removeAttribute('title');
+      }
       gotoStep(1);
       $('emailInput').focus();
     });
