@@ -3,13 +3,16 @@
   ║  IRGXYMODS — AUTO PREMIUM ENGINE                                         ║
   ║  File        : app/api/auto/route.js                                     ║
   ║  Endpoint    : POST /api/auto                                            ║
-  ║  Version     : 18.0.0 — SUPER MAX Edition                                ║
+  ║  Version     : 19.0.0 — SUPER MAX (12 Providers, Full Failover)          ║
   ╠══════════════════════════════════════════════════════════════════════════╣
-  ║  Perbaikan v18:                                                          ║
-  ║    • User-Agent browser untuk menghindari blokir 403 di mail.tm          ║
-  ║    • Tambah provider cadangan: Neverla Mail & DisposableEmail             ║
-  ║    • Guerrilla: fallback ekstraksi dari mail_body & mail_body_nohtml     ║
-  ║    • Logging lebih detail & error handling lebih baik                    ║
+  ║  Perbaikan v19:                                                          ║
+  ║    • 12 provider email aktif (failover berurutan):                       ║
+  ║      mail.tm, mail.gw, grabmail, catchmail, maildrop, dropmail,          ║
+  ║      mail.td, tempmail.lol, neverla, mydisposable, emailfake, guerrilla ║
+  ║    • Deteksi body kosong lebih agresif (retry inline + cross-poll)       ║
+  ║    • Semua provider dinormalisasi ke antarmuka account yang sama         ║
+  ║    • Budget proporsional per provider, guerrilla tetap dapat jatah       ║
+  ║    • Logging detail per provider & per attempt                           ║
   ╚══════════════════════════════════════════════════════════════════════════╝
 */
 
@@ -49,21 +52,21 @@ function readInt(envKey, defaultValue, min, max) {
 
 const CONFIG = {
   totalBudgetMs:           readInt('AUTO_TOTAL_BUDGET_MS', 58000, 15000, 290000),
-  maxPollPerProviderMs:    readInt('AUTO_POLL_MAX_MS', 30000, 8000, 60000),
+  maxPollPerProviderMs:    readInt('AUTO_POLL_MAX_MS', 28000, 8000, 60000),
   pollIntervalMs:          readInt('AUTO_POLL_INTERVAL_MS', 2500, 1500, 5000),
   fetchTimeoutMs:          readInt('AUTO_FETCH_TIMEOUT_MS', 10000, 3000, 15000),
   reserveAuthMs:           readInt('AUTO_RESERVE_AUTH_MS', 12000, 5000, 20000),
-  graceDelayMs:            readInt('AUTO_GRACE_DELAY_MS', 3500, 2000, 8000),
   sendLinkAttempts:        readInt('AUTO_SEND_LINK_ATTEMPTS', 2, 1, 3),
   emptyBodyInlineRetries:  readInt('AUTO_EMPTY_BODY_RETRIES', 3, 1, 5),
   emptyBodyInlineDelayMs:  readInt('AUTO_EMPTY_BODY_RETRY_MS', 4000, 1000, 6000),
   maxBodyAttemptsPerEmail: readInt('AUTO_MAX_BODY_ATTEMPTS', 8, 3, 15),
-  mailTmAccountCooldownMs: readInt('AUTO_MAILTM_ACCOUNT_COOLDOWN_MS', 40000, 15000, 60000),
+  minPollBudgetMs:         readInt('AUTO_MIN_POLL_BUDGET_MS', 6000, 4000, 15000),
 };
 
 const BASE_HEADERS = {
   accept: 'application/json, text/plain, */*',
   'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+  'accept-language': 'en-US,en;q=0.9',
 };
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -73,9 +76,12 @@ function sleep(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
 function isoNow() { return new Date().toISOString(); }
 function toSeconds(ms) { return Math.round(ms / 1000); }
 function hostOf(url) { try { return new URL(url).hostname; } catch (_) { return String(url); } }
+function randomName(prefix, len) {
+  return prefix + crypto.randomBytes(len).toString('hex').slice(0, len);
+}
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   BAGIAN 4 — COOKIE JAR UNTUK GUERRILLA
+   BAGIAN 4 — COOKIE JAR
    ═══════════════════════════════════════════════════════════════════════════ */
 function createCookieJar() {
   const store = new Map();
@@ -106,7 +112,7 @@ function createCookieJar() {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   BAGIAN 5 — HTTP HELPER AMAN
+   BAGIAN 5 — HTTP HELPER
    ═══════════════════════════════════════════════════════════════════════════ */
 async function fetchRaw(url, options = {}, timeoutMs = CONFIG.fetchTimeoutMs, cookieJar = null) {
   const controller = new AbortController();
@@ -171,9 +177,11 @@ async function fetchJson(url, options = {}, timeoutMs = CONFIG.fetchTimeoutMs, c
    BAGIAN 6 — ANALISIS & SKOR EMAIL
    ═══════════════════════════════════════════════════════════════════════════ */
 const SYSTEM_SENDER_HINTS = [
-  'guerrillamail', 'mail.tm', 'mail.gw',
-  'sharklasers', 'grr.la', 'guerrillamail.info',
-  'guerrillamail.biz', 'guerrillamail.org', 'guerrillamailblock',
+  'guerrillamail', 'mail.tm', 'mail.gw', 'grabmail', 'catchmail',
+  'maildrop', 'dropmail', 'mail.td', 'tempmail.lol', 'neverla',
+  'mydisposable', 'emailfake', 'sharklasers', 'grr.la',
+  'guerrillamail.info', 'guerrillamail.biz', 'guerrillamail.org',
+  'guerrillamailblock',
 ];
 
 const WELCOME_SUBJECT_PATTERNS = [
@@ -316,7 +324,7 @@ function isEffectivelyEmpty(body) {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   BAGIAN 8 — PROVIDER EMAIL (v18: 5 provider aktif)
+   BAGIAN 8 — PROVIDER EMAIL (12 PROVIDER)
    ═══════════════════════════════════════════════════════════════════════════ */
 
 /* ── 8.1 Mail.tm / Mail.gw ───────────────────────────────────────────────── */
@@ -329,12 +337,12 @@ async function createMailTmLike(baseUrl, providerName) {
   const chosen = active[0] || all[0];
   if (!chosen || !chosen.domain) throw new Error(`${providerName}: tidak ada domain tersedia`);
 
-  const username = 'neo' + crypto.randomBytes(5).toString('hex');
+  const username = randomName('neo', 10);
   const address  = `${username}@${chosen.domain}`;
   const password = crypto.randomBytes(14).toString('base64url') + 'X1!';
 
   let accountCreated = false;
-  for (let attempt = 1; attempt <= 3; attempt++) {
+  for (let attempt = 1; attempt <= 2; attempt++) {
     try {
       await fetchJson(`${baseUrl}/accounts`, {
         method: 'POST',
@@ -344,16 +352,14 @@ async function createMailTmLike(baseUrl, providerName) {
       accountCreated = true;
       break;
     } catch (error) {
-      if (error.status === 429 && attempt < 3) {
-        const waitMs = attempt * CONFIG.mailTmAccountCooldownMs;
-        console.warn(`[${providerName}] Rate limit 429, menunggu ${toSeconds(waitMs)}s...`);
-        await sleep(waitMs);
+      if (error.status === 429 && attempt < 2) {
+        await sleep(15000);
         continue;
       }
       throw error;
     }
   }
-  if (!accountCreated) throw new Error(`${providerName}: gagal membuat akun setelah retry`);
+  if (!accountCreated) throw new Error(`${providerName}: gagal membuat akun`);
 
   const tokenData = await fetchJson(`${baseUrl}/token`, {
     method: 'POST',
@@ -367,7 +373,6 @@ async function createMailTmLike(baseUrl, providerName) {
   return {
     provider: providerName,
     address,
-
     async listMessages() {
       const data = await fetchJson(`${baseUrl}/messages?page=1`, { headers: authHeaders });
       const list = data['hydra:member'] || data.messages || data.data ||
@@ -380,7 +385,6 @@ async function createMailTmLike(baseUrl, providerName) {
         downloadUrl: (item && item.downloadUrl) || null,
       })).filter(item => item.id != null);
     },
-
     async fetchMessageContent(id, downloadUrl) {
       const chunks = [];
       try {
@@ -390,33 +394,294 @@ async function createMailTmLike(baseUrl, providerName) {
         if (Array.isArray(full.html)) chunks.push(...full.html);
         else if (typeof full.html === 'string') chunks.push(full.html);
       } catch (_) { /* lanjut */ }
-
       let combined = chunks.filter(Boolean).join('\n');
       if (!isEffectivelyEmpty(combined)) return combined;
-
       if (downloadUrl) {
         try {
           const raw = await fetchRaw(downloadUrl, { headers: authHeaders });
           if (raw.ok && raw.text && !isEffectivelyEmpty(raw.text)) return raw.text;
         } catch (_) { /* lanjut */ }
       }
-
       try {
         const src = await fetchJson(`${baseUrl}/sources/${encodeURIComponent(id)}`, { headers: authHeaders });
         if (src && typeof src.data === 'string' && !isEffectivelyEmpty(src.data)) return src.data;
       } catch (_) { /* lanjut */ }
-
-      try {
-        const raw = await fetchRaw(`${baseUrl}/messages/${encodeURIComponent(id)}/download`, { headers: authHeaders });
-        if (raw.ok && raw.text) return raw.text;
-      } catch (_) { /* noop */ }
-
       return '';
     },
   };
 }
 
-/* ── 8.2 Neverla Mail (baru) ─────────────────────────────────────────────── */
+/* ── 8.2 GrabMail ────────────────────────────────────────────────────────── */
+async function createGrabMail() {
+  const domainsResp = await fetchJson('https://grabmail.io/api/v1/domains', { headers: BASE_HEADERS });
+  const domains = (domainsResp && (domainsResp.domains || domainsResp.data)) || [];
+  if (!domains.length) throw new Error('grabmail: tidak ada domain');
+  const domain = typeof domains[0] === 'string' ? domains[0] : domains[0].domain;
+  const address = `${randomName('neo', 8)}@${domain}`;
+
+  return {
+    provider: 'grabmail',
+    address,
+    async listMessages() {
+      const data = await fetchJson(
+        `https://grabmail.io/api/v1/inbox?address=${encodeURIComponent(address)}`,
+        { headers: BASE_HEADERS }
+      );
+      const messages = (data && (data.messages || data.inbox)) || [];
+      return messages.map(msg => ({
+        id: msg.id,
+        from: msg.from || msg.sender || '',
+        subject: msg.subject || '',
+        snippet: msg.snippet || msg.preview || '',
+      })).filter(item => item.id != null);
+    },
+    async fetchMessageContent(id) {
+      const data = await fetchJson(
+        `https://grabmail.io/api/v1/message?id=${encodeURIComponent(id)}&address=${encodeURIComponent(address)}`,
+        { headers: BASE_HEADERS }
+      );
+      if (!data || typeof data !== 'object') return '';
+      const parts = [];
+      if (typeof data.html === 'string') parts.push(data.html);
+      if (typeof data.text === 'string') parts.push(data.text);
+      if (data.body && typeof data.body === 'string') parts.push(data.body);
+      return parts.filter(Boolean).join('\n');
+    },
+  };
+}
+
+/* ── 8.3 CatchMail ───────────────────────────────────────────────────────── */
+async function createCatchMail() {
+  const address = `${randomName('neo', 8)}@catchmail.io`;
+
+  return {
+    provider: 'catchmail',
+    address,
+    async listMessages() {
+      const data = await fetchJson(
+        `https://api.catchmail.io/api/v1/mailbox?address=${encodeURIComponent(address)}`,
+        { headers: BASE_HEADERS }
+      );
+      const messages = (data && (data.messages || data.items)) || [];
+      return messages.map(msg => ({
+        id: msg.id,
+        from: msg.from || msg.sender || '',
+        subject: msg.subject || '',
+        snippet: msg.preview || '',
+      })).filter(item => item.id != null);
+    },
+    async fetchMessageContent(id) {
+      const data = await fetchJson(
+        `https://api.catchmail.io/api/v1/message/${encodeURIComponent(id)}?mailbox=${encodeURIComponent(address)}`,
+        { headers: BASE_HEADERS }
+      );
+      if (!data || typeof data !== 'object') return '';
+      const parts = [];
+      if (data.body && typeof data.body === 'object') {
+        if (typeof data.body.html === 'string') parts.push(data.body.html);
+        if (typeof data.body.text === 'string') parts.push(data.body.text);
+      }
+      if (typeof data.html === 'string') parts.push(data.html);
+      if (typeof data.text === 'string') parts.push(data.text);
+      return parts.filter(Boolean).join('\n');
+    },
+  };
+}
+
+/* ── 8.4 Maildrop (GraphQL) ──────────────────────────────────────────────── */
+async function createMaildrop() {
+  const mailbox = randomName('neo', 8);
+  const address = `${mailbox}@maildrop.cc`;
+
+  async function graphql(query, variables) {
+    return fetchJson('https://api.maildrop.cc/graphql', {
+      method: 'POST',
+      headers: { ...BASE_HEADERS, 'content-type': 'application/json' },
+      body: JSON.stringify({ query, variables }),
+    });
+  }
+
+  return {
+    provider: 'maildrop',
+    address,
+    async listMessages() {
+      const res = await graphql(
+        `query ($mailbox: String!) { inbox(mailbox: $mailbox) { id subject date headerfrom } }`,
+        { mailbox }
+      );
+      if (res.errors) throw new Error(res.errors[0].message);
+      const inbox = (res.data && res.data.inbox) || [];
+      return inbox.map(msg => ({
+        id: msg.id,
+        from: msg.headerfrom || '',
+        subject: msg.subject || '',
+        snippet: '',
+      })).filter(item => item.id != null);
+    },
+    async fetchMessageContent(id) {
+      const res = await graphql(
+        `query ($mailbox: String!, $id: String!) { message(mailbox: $mailbox, id: $id) { html data } }`,
+        { mailbox, id }
+      );
+      if (res.errors) throw new Error(res.errors[0].message);
+      const msg = res.data && res.data.message;
+      if (!msg) return '';
+      const parts = [];
+      if (typeof msg.html === 'string') parts.push(msg.html);
+      if (typeof msg.data === 'string') parts.push(msg.data);
+      return parts.filter(Boolean).join('\n');
+    },
+  };
+}
+
+/* ── 8.5 DropMail (GraphQL) ──────────────────────────────────────────────── */
+async function createDropMail() {
+  const token = 'af_' + crypto.randomBytes(12).toString('hex');
+  const baseUrl = `https://dropmail.me/api/graphql/${token}`;
+
+  async function graphql(query, variables = {}) {
+    const res = await fetchJson(baseUrl, {
+      method: 'POST',
+      headers: { ...BASE_HEADERS, 'content-type': 'application/json' },
+      body: JSON.stringify({ query, variables }),
+    });
+    if (res.errors) throw new Error(res.errors[0].message);
+    return res.data;
+  }
+
+  const sessionData = await graphql(`
+    mutation { introduceSession { id addresses { address } } }
+  `);
+  const session = sessionData && sessionData.introduceSession;
+  if (!session || !session.addresses || !session.addresses.length) {
+    throw new Error('dropmail: gagal membuat sesi');
+  }
+  const address = session.addresses[0].address;
+  const sessionId = session.id;
+
+  return {
+    provider: 'dropmail',
+    address,
+    async listMessages() {
+      const data = await graphql(`
+        query ($id: ID!) {
+          session(id: $id) {
+            mails { id headerFrom subject }
+          }
+        }
+      `, { id: sessionId });
+      const mails = (data && data.session && data.session.mails) || [];
+      return mails.map(m => ({
+        id: m.id,
+        from: m.headerFrom || '',
+        subject: m.subject || '',
+        snippet: '',
+      })).filter(item => item.id != null);
+    },
+    async fetchMessageContent(id) {
+      const data = await graphql(`
+        query ($id: ID!, $mailId: ID!) {
+          session(id: $id) {
+            mail(id: $mailId) { text html raw }
+          }
+        }
+      `, { id: sessionId, mailId: id });
+      const mail = data && data.session && data.session.mail;
+      if (!mail) return '';
+      const parts = [];
+      if (typeof mail.text === 'string') parts.push(mail.text);
+      if (typeof mail.html === 'string') parts.push(mail.html);
+      if (typeof mail.raw === 'string') parts.push(mail.raw);
+      return parts.filter(Boolean).join('\n');
+    },
+  };
+}
+
+/* ── 8.6 Mail.td ─────────────────────────────────────────────────────────── */
+async function createMailTd() {
+  const domainsResp = await fetchJson('https://api.mail.td/api/domains', { headers: BASE_HEADERS });
+  const domains = (domainsResp && (domainsResp.data || domainsResp.domains)) || [];
+  const domain = domains.length ? (domains[0].domain || domains[0]) : 'qabq.com';
+  const address = `${randomName('neo', 8)}@${domain}`;
+
+  return {
+    provider: 'mail.td',
+    address,
+    async listMessages() {
+      const data = await fetchJson(
+        `https://api.mail.td/api/messages?address=${encodeURIComponent(address)}`,
+        { headers: BASE_HEADERS }
+      );
+      const messages = (data && (data.data || data.messages)) || [];
+      return messages.map(msg => ({
+        id: msg.id,
+        from: msg.from || '',
+        subject: msg.subject || '',
+        snippet: msg.preview || '',
+      })).filter(item => item.id != null);
+    },
+    async fetchMessageContent(id) {
+      const data = await fetchJson(
+        `https://api.mail.td/api/message/${encodeURIComponent(id)}?address=${encodeURIComponent(address)}`,
+        { headers: BASE_HEADERS }
+      );
+      if (!data || typeof data !== 'object') return '';
+      const parts = [];
+      if (typeof data.html === 'string') parts.push(data.html);
+      if (typeof data.text === 'string') parts.push(data.text);
+      if (data.data && typeof data.data === 'object') {
+        if (typeof data.data.html === 'string') parts.push(data.data.html);
+        if (typeof data.data.text === 'string') parts.push(data.data.text);
+      }
+      return parts.filter(Boolean).join('\n');
+    },
+  };
+}
+
+/* ── 8.7 TempMail.lol ────────────────────────────────────────────────────── */
+async function createTempMailLol() {
+  const create = await fetchJson('https://api.tempmail.lol/v2/inbox/create', {
+    method: 'POST',
+    headers: { ...BASE_HEADERS, 'content-type': 'application/json' },
+    body: JSON.stringify({}),
+  });
+  if (!create || !create.address) throw new Error('tempmail.lol: gagal membuat inbox');
+  const address = create.address;
+  const token = create.token || '';
+
+  return {
+    provider: 'tempmail.lol',
+    address,
+    async listMessages() {
+      const data = await fetchJson(
+        `https://api.tempmail.lol/v2/inbox?token=${encodeURIComponent(token)}`,
+        { headers: BASE_HEADERS }
+      );
+      const messages = (data && data.emails) || [];
+      return messages.map(msg => ({
+        id: msg.id || msg.date,
+        from: msg.from || '',
+        subject: msg.subject || '',
+        snippet: msg.body ? String(msg.body).slice(0, 120) : '',
+      })).filter(item => item.id != null);
+    },
+    async fetchMessageContent(id) {
+      const data = await fetchJson(
+        `https://api.tempmail.lol/v2/inbox?token=${encodeURIComponent(token)}`,
+        { headers: BASE_HEADERS }
+      );
+      const messages = (data && data.emails) || [];
+      const msg = messages.find(m => (m.id || m.date) === id);
+      if (!msg) return '';
+      const parts = [];
+      if (typeof msg.body === 'string') parts.push(msg.body);
+      if (typeof msg.html === 'string') parts.push(msg.html);
+      return parts.filter(Boolean).join('\n');
+    },
+  };
+}
+
+/* ── 8.8 Neverla Mail ────────────────────────────────────────────────────── */
 const NEVERLA_API = 'https://mail.neverla.web.id/v1';
 
 async function createNeverlaMail() {
@@ -424,13 +689,11 @@ async function createNeverlaMail() {
   const publicDomains = (domainsResp && Array.isArray(domainsResp.public)) ? domainsResp.public : [];
   if (!publicDomains.length) throw new Error('neverla: tidak ada domain publik');
   const domain = publicDomains[0];
-  const username = 'neo' + crypto.randomBytes(4).toString('hex');
-  const address = `${username}@${domain}`;
+  const address = `${randomName('neo', 8)}@${domain}`;
 
   return {
     provider: 'neverla',
     address,
-
     async listMessages() {
       const data = await fetchJson(
         `${NEVERLA_API}/mailbox?address=${encodeURIComponent(address)}`,
@@ -442,10 +705,8 @@ async function createNeverlaMail() {
         from: msg.from || '',
         subject: msg.subject || '',
         snippet: msg.snippet || '',
-        downloadUrl: null,
       })).filter(item => item.id != null);
     },
-
     async fetchMessageContent(id) {
       const data = await fetchJson(
         `${NEVERLA_API}/mailbox/message?address=${encodeURIComponent(address)}&id=${encodeURIComponent(id)}`,
@@ -453,27 +714,25 @@ async function createNeverlaMail() {
       );
       if (!data || typeof data !== 'object') return '';
       const parts = [];
-      if (typeof data.html === 'string' && data.html.trim()) parts.push(data.html);
-      if (typeof data.text === 'string' && data.text.trim()) parts.push(data.text);
+      if (typeof data.html === 'string') parts.push(data.html);
+      if (typeof data.text === 'string') parts.push(data.text);
       return parts.join('\n');
     },
   };
 }
 
-/* ── 8.3 DisposableEmail / mydisposable.email (baru) ─────────────────────── */
+/* ── 8.9 MyDisposable ────────────────────────────────────────────────────── */
 const MYDISPOSABLE_API = 'https://mydisposable.email/api/v1';
 
 async function createDisposableEmail() {
   const domains = await fetchJson(`${MYDISPOSABLE_API}/domains`, { headers: BASE_HEADERS });
   const domainList = (Array.isArray(domains) ? domains : (domains && domains.domains)) || [];
   const domain = domainList[0] || 'quietmeadow.in';
-  const username = 'neo' + crypto.randomBytes(4).toString('hex');
-  const address = `${username}@${domain}`;
+  const address = `${randomName('neo', 8)}@${domain}`;
 
   return {
     provider: 'mydisposable',
     address,
-
     async listMessages() {
       const data = await fetchJson(
         `${MYDISPOSABLE_API}/inbox?address=${encodeURIComponent(address)}`,
@@ -485,10 +744,8 @@ async function createDisposableEmail() {
         from: msg.from || '',
         subject: msg.subject || '',
         snippet: msg.otpCode || '',
-        downloadUrl: null,
       })).filter(item => item.id != null);
     },
-
     async fetchMessageContent(id) {
       const data = await fetchJson(
         `${MYDISPOSABLE_API}/inbox/message?address=${encodeURIComponent(address)}&id=${encodeURIComponent(id)}`,
@@ -496,14 +753,51 @@ async function createDisposableEmail() {
       );
       if (!data || typeof data !== 'object') return '';
       const parts = [];
-      if (typeof data.html === 'string' && data.html.trim()) parts.push(data.html);
-      if (typeof data.text === 'string' && data.text.trim()) parts.push(data.text);
+      if (typeof data.html === 'string') parts.push(data.html);
+      if (typeof data.text === 'string') parts.push(data.text);
       return parts.join('\n');
     },
   };
 }
 
-/* ── 8.4 Guerrilla Mail (v18: fallback get_email_list + ekstraksi body) ──── */
+/* ── 8.10 EmailFake ──────────────────────────────────────────────────────── */
+async function createEmailFake() {
+  const domains = await fetchJson('https://emailfake.com/api/v1/domains', { headers: BASE_HEADERS });
+  const domainList = (Array.isArray(domains) ? domains : (domains && domains.domains)) || [];
+  const domain = domainList[0] || 'emailfake.com';
+  const address = `${randomName('neo', 8)}@${domain}`;
+
+  return {
+    provider: 'emailfake',
+    address,
+    async listMessages() {
+      const data = await fetchJson(
+        `https://emailfake.com/api/v1/inbox?email=${encodeURIComponent(address)}`,
+        { headers: BASE_HEADERS }
+      );
+      const messages = (data && (data.messages || data.data)) || [];
+      return messages.map(msg => ({
+        id: msg.id,
+        from: msg.from || '',
+        subject: msg.subject || '',
+        snippet: msg.snippet || '',
+      })).filter(item => item.id != null);
+    },
+    async fetchMessageContent(id) {
+      const data = await fetchJson(
+        `https://emailfake.com/api/v1/message?id=${encodeURIComponent(id)}&email=${encodeURIComponent(address)}`,
+        { headers: BASE_HEADERS }
+      );
+      if (!data || typeof data !== 'object') return '';
+      const parts = [];
+      if (typeof data.html === 'string') parts.push(data.html);
+      if (typeof data.text === 'string') parts.push(data.text);
+      return parts.join('\n');
+    },
+  };
+}
+
+/* ── 8.11 Guerrilla Mail ─────────────────────────────────────────────────── */
 const GUERRILLA_ENDPOINT = 'https://api.guerrillamail.com/ajax.php';
 const GUERRILLA_HEADERS = {
   ...BASE_HEADERS,
@@ -513,20 +807,15 @@ const GUERRILLA_HEADERS = {
 
 async function createGuerrilla() {
   const cookieJar = createCookieJar();
-
   const data = await fetchJson(
     `${GUERRILLA_ENDPOINT}?f=get_email_address&lang=en&site=guerrillamail.com`,
     { headers: GUERRILLA_HEADERS },
     CONFIG.fetchTimeoutMs,
     cookieJar
   );
-
   const address = data && data.email_addr;
   let sidToken  = (data && (data.sid_token || data.sid)) || '';
-
-  if (!address || !address.includes('@')) {
-    throw new Error('guerrilla: alamat email gagal dibuat');
-  }
+  if (!address || !address.includes('@')) throw new Error('guerrilla: alamat gagal dibuat');
 
   async function refreshSidToken() {
     try {
@@ -540,14 +829,12 @@ async function createGuerrilla() {
         const newSid = check.sid_token || check.sid;
         if (newSid) sidToken = newSid;
       }
-      return check;
-    } catch (_) { return null; }
+    } catch (_) { /* noop */ }
   }
 
   return {
     provider: 'guerrilla',
     address,
-
     async listMessages() {
       let dataList = null;
       try {
@@ -565,15 +852,12 @@ async function createGuerrilla() {
           cookieJar
         );
       }
-
       if (dataList && typeof dataList === 'object') {
         const newSid = dataList.sid_token || dataList.sid;
         if (newSid) sidToken = newSid;
       }
-
       const list = (dataList && (dataList.list || dataList.email_list)) ||
                    (Array.isArray(dataList) ? dataList : []);
-
       return list.map(item => ({
         id: item && (item.mail_id != null ? item.mail_id : item.id),
         from: (item && (item.mail_from || item.from)) || '',
@@ -581,49 +865,37 @@ async function createGuerrilla() {
         snippet: (item && (item.mail_excerpt || item.excerpt)) || '',
       })).filter(item => item.id != null);
     },
-
     async fetchMessageContent(id) {
       await refreshSidToken();
-
       const data = await fetchJson(
         `${GUERRILLA_ENDPOINT}?f=fetch_email&email_id=${encodeURIComponent(id)}&sid_token=${encodeURIComponent(sidToken)}&_=${Date.now()}`,
         { headers: GUERRILLA_HEADERS },
         CONFIG.fetchTimeoutMs,
         cookieJar
       );
-
       if (data && typeof data === 'object') {
         const newSid = data.sid_token || data.sid;
         if (newSid) sidToken = newSid;
       }
-
       if (!data || typeof data !== 'object') {
-        throw new Error('guerrilla: fetch_email mengembalikan non-object (email belum siap)');
+        throw new Error('guerrilla: fetch_email non-object (belum siap)');
       }
-
       const parts = [];
-
       if (typeof data.mail_body_nohtml === 'string' && data.mail_body_nohtml.trim()) {
         parts.push(data.mail_body_nohtml);
       }
-
       if (typeof data.mail_body === 'string' && data.mail_body.trim()) {
         parts.push(data.mail_body);
         const stripped = stripHtmlTags(data.mail_body);
         if (stripped) parts.push(stripped);
       }
-
-      if (data.mail_body && typeof data.mail_body === 'object') {
-        try { parts.push(JSON.stringify(data.mail_body)); } catch (_) {}
-      }
-
       return parts.filter(Boolean).join('\n');
     },
   };
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   BAGIAN 9 — POLLING INBOX
+   BAGIAN 9 — POLLING INBOX (v19: retry lebih gigih)
    ═══════════════════════════════════════════════════════════════════════════ */
 async function pollProvider(account, deadline, state, log) {
   const { seen, bodyAttempts } = state;
@@ -749,7 +1021,7 @@ async function pollProvider(account, deadline, state, log) {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   BAGIAN 10 — HANDLER UTAMA POST /api/auto (v18)
+   BAGIAN 10 — HANDLER UTAMA POST /api/auto (v19)
    ═══════════════════════════════════════════════════════════════════════════ */
 router.post('/', async (req, res) => {
   const log = [];
@@ -770,15 +1042,21 @@ router.post('/', async (req, res) => {
   try {
     pushLog(
       'init',
-      `Auto mode v18 (SUPER MAX) dimulai (budget ${toSeconds(CONFIG.totalBudgetMs)}s, poll max ${toSeconds(CONFIG.maxPollPerProviderMs)}s/provider)`
+      `Auto mode v19 (12 provider) dimulai (budget ${toSeconds(CONFIG.totalBudgetMs)}s, poll max ${toSeconds(CONFIG.maxPollPerProviderMs)}s/provider)`
     );
 
-    // v18: 5 provider aktif (2 utama + 3 cadangan)
     const providers = [
       { name: 'mail.tm',      create: () => createMailTmLike('https://api.mail.tm', 'mail.tm') },
       { name: 'mail.gw',      create: () => createMailTmLike('https://api.mail.gw', 'mail.gw') },
+      { name: 'grabmail',     create: () => createGrabMail() },
+      { name: 'catchmail',    create: () => createCatchMail() },
+      { name: 'maildrop',     create: () => createMaildrop() },
+      { name: 'dropmail',     create: () => createDropMail() },
+      { name: 'mail.td',      create: () => createMailTd() },
+      { name: 'tempmail.lol', create: () => createTempMailLol() },
       { name: 'neverla',      create: () => createNeverlaMail() },
       { name: 'mydisposable', create: () => createDisposableEmail() },
+      { name: 'emailfake',    create: () => createEmailFake() },
       { name: 'guerrilla',    create: () => createGuerrilla() },
     ];
 
@@ -831,20 +1109,16 @@ router.post('/', async (req, res) => {
 
       if (!linkSent) continue;
 
-      const grace = provider.name === 'guerrilla' ? 4000 : 2500;
+      const grace = provider.name === 'guerrilla' ? 3000 : 2000;
       pushLog('poll', `Menunggu ${grace}ms untuk antrean Firebase...`);
       await sleep(grace);
 
       const timeLeft = Math.max(0, deadline - Date.now() - CONFIG.reserveAuthMs);
-      const weighted = i === 0
-        ? Math.floor(timeLeft * 0.55)
-        : Math.floor(timeLeft / remainingProviders);
-
+      const weighted = Math.floor(timeLeft / remainingProviders);
       const pollBudget = Math.min(
         CONFIG.maxPollPerProviderMs,
-        Math.max(6000, weighted)
+        Math.max(CONFIG.minPollBudgetMs, weighted)
       );
-
       const pollDeadline = Math.min(deadline - CONFIG.reserveAuthMs, Date.now() + pollBudget);
 
       pushLog('poll', `Menunggu email (${toSeconds(pollBudget)}s, ${provider.name})...`);
