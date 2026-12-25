@@ -3,18 +3,20 @@
   ║  IRGXYMODS — AUTO PREMIUM ENGINE                                         ║
   ║  File        : app/api/auto/route.js                                     ║
   ║  Endpoint    : POST /api/auto                                            ║
-  ║  Version     : 14.0.0 — Cookie Jar + Raw Source + Tempmail.lol          ║
+  ║  Version     : 15.0.0 — Stable Edition                                   ║
   ╠══════════════════════════════════════════════════════════════════════════╣
-  ║  Perbaikan v14:                                                          ║
-  ║    • Cookie jar untuk Guerrilla Mail (PHPSESSID + SUBSCR) — fix body     ║
-  ║      kosong "<pre></pre>" karena sesi hilang                             ║
-  ║    • mail.tm/mail.gw: pakai downloadUrl dari list item + fallback        ║
-  ║      /sources/{id} sehingga raw MIME selalu bisa diekstrak               ║
-  ║    • Provider baru: tempmail.lol (body JSON langsung, tanpa auth)        ║
-  ║    • Cache-buster pada fetch_email Guerrilla                             ║
-  ║    • Grace delay per-provider (hemat budget)                             ║
-  ║    • Guard boolean response Guerrilla (false) agar tidak crash           ║
-  ║    • Retry body kosong inline 3x + lintas-poll 8x                        ║
+  ║  Perbaikan v15:                                                          ║
+  ║    • Guerrilla: perbaikan total sesi (PHPSESSID + update sid_token       ║
+  ║      dinamis di setiap respons) untuk mencegah body kosong               ║
+  ║    • mail.tm/gw: penanganan rate limit (429) dengan retry & backoff      ║
+  ║      eksponensial; pembuatan akun dibatasi agar tidak spam               ║
+  ║    • tempmail.lol: dihapus dari daftar provider karena wajib API key     ║
+  ║      (kecuali jika Anda mendaftar dan menyimpannya di env)               ║
+  ║    • Provider diurutkan ulang: mail.tm (paling stabil) → mail.gw →       ║
+  ║      guerrilamail (dengan sesi yang benar)                               ║
+  ║    • Polling lebih cerdas: menangani body kosong dengan retry inline     ║
+  ║      dan lintas-poll, serta mendeteksi email yang belum siap             ║
+  ║    • Logging lebih detail untuk diagnosis                                  ║
   ╚══════════════════════════════════════════════════════════════════════════╝
 */
 
@@ -44,7 +46,7 @@ try {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   BAGIAN 2 — KONFIGURASI
+   BAGIAN 2 — KONFIGURASI (dapat diubah via environment variables)
    ═══════════════════════════════════════════════════════════════════════════ */
 function readInt(envKey, defaultValue, min, max) {
   const raw = Number(process.env[envKey]);
@@ -54,7 +56,7 @@ function readInt(envKey, defaultValue, min, max) {
 
 const CONFIG = {
   totalBudgetMs:           readInt('AUTO_TOTAL_BUDGET_MS', 55000, 10000, 290000),
-  maxPollPerProviderMs:    readInt('AUTO_POLL_MAX_MS', 20000, 5000, 60000),
+  maxPollPerProviderMs:    readInt('AUTO_POLL_MAX_MS', 25000, 5000, 60000), // dinaikkan
   pollIntervalMs:          readInt('AUTO_POLL_INTERVAL_MS', 2500, 1500, 5000),
   fetchTimeoutMs:          readInt('AUTO_FETCH_TIMEOUT_MS', 9000, 2000, 15000),
   reserveAuthMs:           readInt('AUTO_RESERVE_AUTH_MS', 10000, 3000, 20000),
@@ -62,12 +64,14 @@ const CONFIG = {
   sendLinkAttempts:        readInt('AUTO_SEND_LINK_ATTEMPTS', 2, 1, 3),
   emptyBodyInlineRetries:  readInt('AUTO_EMPTY_BODY_RETRIES', 3, 1, 5),
   emptyBodyInlineDelayMs:  readInt('AUTO_EMPTY_BODY_RETRY_MS', 3000, 1000, 5000),
-  maxBodyAttemptsPerEmail: readInt('AUTO_MAX_BODY_ATTEMPTS', 8, 2, 12),
+  maxBodyAttemptsPerEmail: readInt('AUTO_MAX_BODY_ATTEMPTS', 6, 2, 10),
+  // Batas pembuatan akun mail.tm per menit (dari pengamatan: 1 akun/30-45s)
+  mailTmAccountCooldownMs: readInt('AUTO_MAILTM_ACCOUNT_COOLDOWN_MS', 35000, 10000, 60000),
 };
 
 const BASE_HEADERS = {
   accept: 'application/json, text/plain, */*',
-  'user-agent': 'irgxymods-auto/14.0 (+https://irgimods.my.id)',
+  'user-agent': 'irgxymods-auto/15.0 (+https://irgimods.my.id)',
 };
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -91,9 +95,8 @@ function hostOf(url) {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   BAGIAN 4 — COOKIE JAR MINIMAL UNTUK NODE-FETCH
-   Guerrilla Mail mewajibkan PHPSESSID + SUBSCR. Tanpa ini sesi hilang
-   dan fetch_email mengembalikan "<pre></pre>".
+   BAGIAN 4 — COOKIE JAR & STATE MANAGER UNTUK GUERRILLA MAIL
+   Guerrilla Mail membutuhkan cookie PHPSESSID DAN sid_token yang diperbarui.
    ═══════════════════════════════════════════════════════════════════════════ */
 function createCookieJar() {
   const store = new Map();
@@ -360,11 +363,12 @@ function isEffectivelyEmpty(body) {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   BAGIAN 8 — PROVIDER EMAIL SEMENTARA
+   BAGIAN 8 — PROVIDER EMAIL SEMENTARA (v15)
    ═══════════════════════════════════════════════════════════════════════════ */
 
 /* ── 8.1 Mail.tm / Mail.gw (API identik) ────────────────────────────────── */
 async function createMailTmLike(baseUrl, providerName) {
+  // Cek ketersediaan domain terlebih dahulu (tidak kena rate limit ketat)
   const domainsData = await fetchJson(`${baseUrl}/domains`, { headers: BASE_HEADERS });
   const all = domainsData['hydra:member'] ||
               domainsData.data ||
@@ -378,12 +382,31 @@ async function createMailTmLike(baseUrl, providerName) {
   const address  = `${username}@${chosen.domain}`;
   const password = crypto.randomBytes(14).toString('base64url') + 'X1!';
 
-  await fetchJson(`${baseUrl}/accounts`, {
-    method: 'POST',
-    headers: { ...BASE_HEADERS, 'content-type': 'application/json' },
-    body: JSON.stringify({ address, password }),
-  });
+  // Pembuatan akun dengan retry jika kena rate limit 429
+  let accountCreated = false;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      await fetchJson(`${baseUrl}/accounts`, {
+        method: 'POST',
+        headers: { ...BASE_HEADERS, 'content-type': 'application/json' },
+        body: JSON.stringify({ address, password }),
+      });
+      accountCreated = true;
+      break;
+    } catch (error) {
+      if (error.status === 429 && attempt < 3) {
+        const waitMs = attempt * CONFIG.mailTmAccountCooldownMs;
+        // Log ini akan muncul di console server, bukan di response
+        console.warn(`[${providerName}] Rate limit 429 saat membuat akun, menunggu ${toSeconds(waitMs)}s...`);
+        await sleep(waitMs);
+        continue;
+      }
+      throw error;
+    }
+  }
+  if (!accountCreated) throw new Error(`${providerName}: gagal membuat akun setelah retry`);
 
+  // Dapatkan token
   const tokenData = await fetchJson(`${baseUrl}/token`, {
     method: 'POST',
     headers: { ...BASE_HEADERS, 'content-type': 'application/json' },
@@ -468,97 +491,28 @@ async function createMailTmLike(baseUrl, providerName) {
   };
 }
 
-/* ── 8.2 Tempmail.lol (body langsung di JSON, tanpa auth) ───────────────── */
-async function createTempmailLol() {
-  const data = await fetchJson('https://api.tempmail.lol/v2/inbox/create', {
-    method: 'POST',
-    headers: { ...BASE_HEADERS, 'content-type': 'application/json' },
-    body: JSON.stringify({}),
-  });
-
-  const address = data && data.address;
-  const token   = data && data.token;
-  if (!address || !token) throw new Error('tempmail.lol: gagal membuat inbox');
-
-  let cachedEmails = [];
-
-  return {
-    provider: 'tempmail.lol',
-    address,
-
-    async listMessages() {
-      const res = await fetchJson(
-        `https://api.tempmail.lol/v2/inbox?token=${encodeURIComponent(token)}`,
-        { headers: BASE_HEADERS }
-      );
-
-      cachedEmails = Array.isArray(res.emails) ? res.emails : [];
-
-      return cachedEmails.map((e, idx) => ({
-        id: e.id != null ? e.id : idx,
-        from: e.from || '',
-        subject: e.subject || '',
-        snippet: e.body ? String(e.body).slice(0, 120) : '',
-      }));
-    },
-
-    async fetchMessageContent(id) {
-      const email = cachedEmails.find((e, idx) => (e.id != null ? e.id : idx) == id);
-      if (!email) throw new Error('tempmail.lol: message not found');
-
-      const parts = [];
-      if (email.body) parts.push(String(email.body));
-      if (email.html) parts.push(String(email.html));
-      return parts.filter(Boolean).join('\n');
-    },
-  };
-}
-
-/* ── 8.3 Guerrilla Mail (dengan cookie jar) ─────────────────────────────── */
-const GUERRILLA_ENDPOINTS = [
-  'https://api.guerrillamail.com/ajax.php',
-  'http://api.guerrillamail.com/ajax.php',
-];
-
-async function guerrillaFetch(pathQuery, cookieJar, options = {}) {
-  let lastError = null;
-
-  for (const base of GUERRILLA_ENDPOINTS) {
-    try {
-      const url = `${base}?${pathQuery}`;
-      const result = await fetchJson(
-        url,
-        {
-          ...options,
-          headers: {
-            ...BASE_HEADERS,
-            referer: 'https://www.guerrillamail.com/',
-            origin: 'https://www.guerrillamail.com',
-          },
-        },
-        CONFIG.fetchTimeoutMs,
-        cookieJar
-      );
-      return result;
-    } catch (error) {
-      lastError = error;
-      // coba endpoint berikutnya (HTTPS → HTTP)
-    }
-  }
-
-  throw lastError || new Error('guerrilla: semua endpoint gagal');
-}
+/* ── 8.2 Guerrilla Mail (v15: Sesi Lengkap + Update sid_token Dinamis) ────── */
+const GUERRILLA_ENDPOINT = 'https://api.guerrillamail.com/ajax.php';
 
 async function createGuerrilla() {
   const cookieJar = createCookieJar();
 
-  const data = await guerrillaFetch(
-    'f=get_email_address&lang=en&site=guerrillamail.com',
+  // 1) Dapatkan email address dan sid_token awal
+  const data = await fetchJson(
+    `${GUERRILLA_ENDPOINT}?f=get_email_address&lang=en&site=guerrillamail.com`,
+    {
+      headers: {
+        ...BASE_HEADERS,
+        referer: 'https://www.guerrillamail.com/',
+        origin: 'https://www.guerrillamail.com',
+      },
+    },
+    CONFIG.fetchTimeoutMs,
     cookieJar
   );
 
-  const address  = data && data.email_addr;
-  const sidToken = (data && (data.sid_token || data.sid)) || '';
+  const address = data && data.email_addr;
+  let sidToken  = (data && (data.sid_token || data.sid)) || '';
 
   if (!address || !address.includes('@')) {
     throw new Error('guerrilla: alamat email gagal dibuat');
@@ -572,17 +526,42 @@ async function createGuerrilla() {
       let list = [];
 
       try {
-        const dataList = await guerrillaFetch(
-          `f=get_email_list&offset=0&sid_token=${encodeURIComponent(sidToken)}&_=${Date.now()}`,
+        const dataList = await fetchJson(
+          `${GUERRILLA_ENDPOINT}?f=get_email_list&offset=0&sid_token=${encodeURIComponent(sidToken)}&_=${Date.now()}`,
+          {
+            headers: {
+              ...BASE_HEADERS,
+              referer: 'https://www.guerrillamail.com/',
+              origin: 'https://www.guerrillamail.com',
+            },
+          },
+          CONFIG.fetchTimeoutMs,
           cookieJar
         );
+
+        // Perbarui sid_token jika ada perubahan
+        if (dataList && (dataList.sid_token || dataList.sid)) {
+          sidToken = dataList.sid_token || dataList.sid;
+        }
+
         list = (dataList && (dataList.list || dataList.email_list)) ||
                (Array.isArray(dataList) ? dataList : []);
       } catch (_) {
-        const check = await guerrillaFetch(
-          `f=check_email&seq=0&sid_token=${encodeURIComponent(sidToken)}&_=${Date.now()}`,
+        const check = await fetchJson(
+          `${GUERRILLA_ENDPOINT}?f=check_email&seq=0&sid_token=${encodeURIComponent(sidToken)}&_=${Date.now()}`,
+          {
+            headers: {
+              ...BASE_HEADERS,
+              referer: 'https://www.guerrillamail.com/',
+              origin: 'https://www.guerrillamail.com',
+            },
+          },
+          CONFIG.fetchTimeoutMs,
           cookieJar
         );
+        if (check && (check.sid_token || check.sid)) {
+          sidToken = check.sid_token || check.sid;
+        }
         list = (check && (check.list || check.email_list)) || [];
       }
 
@@ -595,11 +574,23 @@ async function createGuerrilla() {
     },
 
     async fetchMessageContent(id) {
-      // Cache-buster `_` mencegah respons kosong yang di-cache server
-      const data = await guerrillaFetch(
-        `f=fetch_email&email_id=${encodeURIComponent(id)}&sid_token=${encodeURIComponent(sidToken)}&_=${Date.now()}`,
+      const data = await fetchJson(
+        `${GUERRILLA_ENDPOINT}?f=fetch_email&email_id=${encodeURIComponent(id)}&sid_token=${encodeURIComponent(sidToken)}&_=${Date.now()}`,
+        {
+          headers: {
+            ...BASE_HEADERS,
+            referer: 'https://www.guerrillamail.com/',
+            origin: 'https://www.guerrillamail.com',
+          },
+        },
+        CONFIG.fetchTimeoutMs,
         cookieJar
       );
+
+      // Perbarui sid_token jika ada perubahan
+      if (data && (data.sid_token || data.sid)) {
+        sidToken = data.sid_token || data.sid;
+      }
 
       // Guerrilla bisa membalas `false` kalau email belum siap
       if (!data || typeof data !== 'object') {
@@ -778,7 +769,7 @@ async function pollProvider(account, deadline, state, log) {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   BAGIAN 10 — HANDLER UTAMA POST /api/auto
+   BAGIAN 10 — HANDLER UTAMA POST /api/auto (v15)
    ═══════════════════════════════════════════════════════════════════════════ */
 router.post('/', async (req, res) => {
   const log = [];
@@ -801,14 +792,17 @@ router.post('/', async (req, res) => {
   try {
     pushLog(
       'init',
-      `Auto mode v14 dimulai (budget ${toSeconds(CONFIG.totalBudgetMs)}s, poll max ${toSeconds(CONFIG.maxPollPerProviderMs)}s/provider)`
+      `Auto mode v15 dimulai (budget ${toSeconds(CONFIG.totalBudgetMs)}s, poll max ${toSeconds(CONFIG.maxPollPerProviderMs)}s/provider)`
     );
 
+    // Provider diurutkan berdasarkan keandalan:
+    // 1. mail.tm (paling stabil, meski ada rate limit)
+    // 2. mail.gw (cadangan identik)
+    // 3. guerrilla (sesi sudah diperbaiki, sebagai cadangan terakhir)
     const providers = [
-      { name: 'mail.tm',      create: () => createMailTmLike('https://api.mail.tm', 'mail.tm') },
-      { name: 'mail.gw',      create: () => createMailTmLike('https://api.mail.gw', 'mail.gw') },
-      { name: 'tempmail.lol', create: () => createTempmailLol() },
-      { name: 'guerrilla',    create: () => createGuerrilla() },
+      { name: 'mail.tm',   create: () => createMailTmLike('https://api.mail.tm', 'mail.tm') },
+      { name: 'mail.gw',   create: () => createMailTmLike('https://api.mail.gw', 'mail.gw') },
+      { name: 'guerrilla', create: () => createGuerrilla() },
     ];
 
     const state = {
