@@ -1,12 +1,11 @@
 /* ==========================================================================
    IRGXYMODS — Luxury Dark Theme
    Alight Motion Premium Activation
-   v25 — Modern-Exclusive Edition
+   v26 — Timeline Centered + Single Inbox Banner Edition
    ========================================================================== */
 
 @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
 
-/* ---------- CSS VARIABLES ---------- */
 :root {
   --bg:        #0a0a0b;
   --bg-2:      #0e0e10;
@@ -33,7 +32,6 @@
   --ease: cubic-bezier(.4, 0, .2, 1);
 }
 
-/* ---------- RESET ---------- */
 *, *::before, *::after {
   margin: 0;
   padding: 0;
@@ -58,7 +56,6 @@ body {
   position: relative;
 }
 
-/* Noise texture overlay */
 body::before {
   content: '';
   position: fixed;
@@ -69,9 +66,7 @@ body::before {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
-body.drawer-open {
-  overflow: hidden;
-}
+body.drawer-open { overflow: hidden; }
 
 ::selection {
   background: var(--acc);
@@ -83,7 +78,6 @@ button { font: inherit; cursor: pointer; }
 input { font: inherit; }
 img, svg { display: block; max-width: 100%; }
 
-/* ---------- LAYOUT HELPERS ---------- */
 .container {
   width: 100%;
   max-width: 1120px;
@@ -96,10 +90,7 @@ img, svg { display: block; max-width: 100%; }
   position: relative;
 }
 
-section[id] {
-  scroll-margin-top: 80px;
-}
-
+section[id] { scroll-margin-top: 80px; }
 .hide { display: none !important; }
 
 /* ==========================================================================
@@ -724,6 +715,8 @@ section[id] {
   letter-spacing: -0.02em;
   line-height: 1.15;
   color: var(--txt);
+  position: relative;
+  display: inline-block;
 }
 
 /* ==========================================================================
@@ -968,6 +961,7 @@ section[id] {
   color: #06130a;
   font-size: 14px;
   font-weight: 700;
+  animation: check-pop .55s var(--ease);
 }
 
 .kv-grid {
@@ -1048,7 +1042,7 @@ section[id] {
 }
 
 /* ==========================================================================
-   INBOX BANNER
+   INBOX BANNER (SINGLE EMAIL DISPLAY)
    ========================================================================== */
 .inbox-banner {
   display: flex;
@@ -1094,6 +1088,12 @@ section[id] {
   text-transform: uppercase;
   color: var(--gold);
   font-weight: 700;
+}
+
+.inbox-label::before {
+  content: '📬 ';
+  display: inline-block;
+  animation: icon-float 2.8s ease-in-out infinite;
 }
 
 .inbox-email {
@@ -1236,6 +1236,8 @@ section[id] {
   display: block;
   padding: 12px 15px;
   animation: slide-in-right .35s var(--ease);
+  position: relative;
+  overflow: hidden;
 }
 
 .msg.ok {
@@ -1248,6 +1250,20 @@ section[id] {
   background: rgba(224, 82, 82, 0.08);
   border: 1px solid rgba(224, 82, 82, 0.35);
   color: var(--red);
+}
+
+.msg.ok::before,
+.msg.err::before {
+  content: '';
+  position: absolute;
+  left: 0; top: 0; bottom: 0;
+  width: 3px;
+  background: var(--acc);
+  box-shadow: 0 0 12px var(--acc);
+}
+.msg.err::before {
+  background: var(--red);
+  box-shadow: 0 0 12px var(--red);
 }
 
 .inbox-quick-link {
@@ -1326,19 +1342,23 @@ section[id] {
 .mini-dot.offline { background: var(--red); }
 
 /* ==========================================================================
-   TIMELINE / DOCS
+   TIMELINE / DOCS — FIXED CENTERED NODE
    ========================================================================== */
 .timeline {
+  --tl-pad: 64px;
+  --tl-line-x: 22px;      /* pusat garis vertikal dari kiri .timeline */
+  --tl-node-size: 20px;   /* diameter lingkaran node */
+  --tl-node-top: 6px;
   position: relative;
-  padding-left: 62px;
+  padding-left: var(--tl-pad);
   max-width: 720px;
 }
 
 .timeline::before {
   content: '';
   position: absolute;
-  left: 21px;
-  top: 6px;
+  left: calc(var(--tl-line-x) - 1px);
+  top: var(--tl-node-top);
   bottom: 6px;
   width: 2px;
   background: linear-gradient(180deg, var(--acc), var(--gold));
@@ -1352,13 +1372,21 @@ section[id] {
 }
 .tl-node:last-child { padding-bottom: 0; }
 
-.tl-node::before {
+/* Node circle + pulse ring share exact geometry so they are perfectly concentric */
+.tl-node::before,
+.tl-node::after {
   content: '';
   position: absolute;
-  left: -54px;
-  top: 6px;
-  width: 20px; height: 20px;
+  top: var(--tl-node-top);
+  left: calc(var(--tl-line-x) - var(--tl-pad) - (var(--tl-node-size) / 2));
+  width: var(--tl-node-size);
+  height: var(--tl-node-size);
   border-radius: 50%;
+  box-sizing: border-box;
+  pointer-events: none;
+}
+
+.tl-node::before {
   background: var(--panel);
   border: 2px solid var(--acc);
   box-shadow: 0 0 0 4px var(--bg), 0 0 20px var(--acc-glow);
@@ -1368,6 +1396,12 @@ section[id] {
 
 .tl-node.revealed::before {
   animation: node-ring 2.4s ease-in-out infinite;
+}
+
+.tl-node.revealed::after {
+  border: 2px solid var(--acc);
+  opacity: 0;
+  animation: pulse-ring 2.6s ease-out infinite;
 }
 
 .tl-num {
@@ -1488,7 +1522,7 @@ section[id] {
 }
 
 /* ==========================================================================
-   KEYFRAMES (original)
+   KEYFRAMES
    ========================================================================== */
 @keyframes pulse-dot {
   0%, 100% { opacity: 1; transform: scale(1); }
@@ -1521,11 +1555,6 @@ section[id] {
   55%  { transform: translateX(100%); }
   100% { transform: translateX(100%); }
 }
-@keyframes gradient-shift {
-  0%   { background-position: 0% 50%; }
-  50%  { background-position: 100% 50%; }
-  100% { background-position: 0% 50%; }
-}
 @keyframes blink {
   0%, 50% { opacity: 1; }
   51%, 100% { opacity: 0; }
@@ -1549,18 +1578,49 @@ section[id] {
   0%, 100% { box-shadow: 0 0 0 4px var(--bg), 0 0 20px var(--acc-glow); }
   50%      { box-shadow: 0 0 0 4px var(--bg), 0 0 32px var(--acc-glow), 0 0 0 8px rgba(94, 194, 105, 0.08); }
 }
+@keyframes pulse-ring {
+  0%   { transform: scale(1); opacity: 0.6; }
+  100% { transform: scale(2.6); opacity: 0; }
+}
+@keyframes check-pop {
+  0%   { transform: scale(0.4); opacity: 0; }
+  60%  { transform: scale(1.15); opacity: 1; }
+  100% { transform: scale(1); }
+}
+@keyframes icon-float {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-3px); }
+}
+@keyframes gradient-flow {
+  0%   { background-position: 0% 50%; }
+  100% { background-position: 200% 50%; }
+}
+@keyframes border-spin {
+  to { --beam-angle: 360deg; }
+}
+@keyframes scan-line {
+  0%   { background-position: 0 -120%; }
+  100% { background-position: 0 120%; }
+}
+@keyframes glow-breathe {
+  0%, 100% { opacity: 0.35; }
+  50%      { opacity: 0.85; }
+}
+@keyframes aurora-move {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  33%      { transform: translate3d(2%, -3%, 0) scale(1.06); }
+  66%      { transform: translate3d(-2%, 2%, 0) scale(0.97); }
+}
 
 /* ==========================================================================
-   MODERN-EXCLUSIVE ENHANCEMENTS (v25)
+   MODERN ENHANCEMENTS
    ========================================================================== */
-
 @property --beam-angle {
   syntax: '<angle>';
   inherits: false;
   initial-value: 0deg;
 }
 
-/* 1. Custom scrollbar — luxury dark */
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: var(--bg-2); }
 ::-webkit-scrollbar-thumb {
@@ -1577,7 +1637,6 @@ section[id] {
   scrollbar-color: var(--line-2) var(--bg-2);
 }
 
-/* 2. Scroll progress bar (element injected by JS) */
 .scroll-progress {
   position: fixed;
   top: 0; left: 0;
@@ -1593,12 +1652,6 @@ section[id] {
   border-radius: 0 2px 2px 0;
 }
 
-@keyframes gradient-flow {
-  0%   { background-position: 0% 50%; }
-  100% { background-position: 200% 50%; }
-}
-
-/* 3. Cursor spotlight (element injected by JS) */
 .cursor-glow {
   position: fixed;
   top: 0; left: 0;
@@ -1620,7 +1673,6 @@ section[id] {
   .cursor-glow { display: none; }
 }
 
-/* 4. Aurora mesh — body::after */
 body::after {
   content: '';
   position: fixed;
@@ -1637,13 +1689,6 @@ body::after {
   will-change: transform;
 }
 
-@keyframes aurora-move {
-  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
-  33%      { transform: translate3d(2%, -3%, 0) scale(1.06); }
-  66%      { transform: translate3d(-2%, 2%, 0) scale(0.97); }
-}
-
-/* 5. Conic border beam on auto-panel & result-card */
 .auto-panel::before,
 .result-card::before {
   content: '';
@@ -1673,17 +1718,8 @@ body::after {
   opacity: 0.75;
 }
 
-@keyframes border-spin {
-  to { --beam-angle: 360deg; }
-}
-
-/* Pause beam on hover for readability */
 .auto-panel:hover::before { animation-duration: 4s; }
 
-/* 6. Terminal scanline */
-.terminal {
-  position: relative;
-}
 .terminal::before {
   content: '';
   position: absolute;
@@ -1701,37 +1737,6 @@ body::after {
   mix-blend-mode: screen;
 }
 
-@keyframes scan-line {
-  0%   { background-position: 0 -120%; }
-  100% { background-position: 0 120%; }
-}
-
-/* 7. Result check pop */
-.result-check {
-  animation: check-pop .55s var(--ease);
-}
-@keyframes check-pop {
-  0%   { transform: scale(0.4); opacity: 0; }
-  60%  { transform: scale(1.15); opacity: 1; }
-  100% { transform: scale(1); }
-}
-
-/* 8. Floating inbox label icon */
-.inbox-label::before {
-  content: '📬 ';
-  display: inline-block;
-  animation: icon-float 2.8s ease-in-out infinite;
-}
-@keyframes icon-float {
-  0%, 100% { transform: translateY(0); }
-  50%      { transform: translateY(-3px); }
-}
-
-/* 9. Section title underline grows on reveal */
-.section-title {
-  position: relative;
-  display: inline-block;
-}
 .section-title::after {
   content: '';
   position: absolute;
@@ -1748,7 +1753,6 @@ body::after {
   max-width: 220px;
 }
 
-/* 10. Badge animated conic border */
 .badge::before {
   content: '';
   position: absolute;
@@ -1770,145 +1774,19 @@ body::after {
   pointer-events: none;
 }
 
-/* 11. Timeline pulse ring on revealed node */
-.tl-node.revealed::after {
-  content: '';
-  position: absolute;
-  left: -54px;
-  top: 6px;
-  width: 20px; height: 20px;
-  border-radius: 50%;
-  border: 2px solid var(--acc);
-  opacity: 0;
-  animation: pulse-ring 2.6s ease-out infinite;
-  pointer-events: none;
-}
-@keyframes pulse-ring {
-  0%   { transform: scale(1); opacity: 0.6; }
-  100% { transform: scale(2.6); opacity: 0; }
-}
-
-/* 12. Stat card breathe glow */
 .stat-card::before {
   animation: glow-breathe 4s ease-in-out infinite;
 }
-@keyframes glow-breathe {
-  0%, 100% { opacity: 0.35; }
-  50%      { opacity: 0.85; }
-}
 
-/* 13. Ripple refinement */
 .ripple {
   background: rgba(255, 255, 255, 0.45);
   box-shadow: 0 0 20px rgba(255, 255, 255, 0.4);
 }
 
-/* 14. Message accent bar */
-.msg.ok,
-.msg.err {
-  position: relative;
-  overflow: hidden;
-}
-.msg.ok::before,
-.msg.err::before {
-  content: '';
-  position: absolute;
-  left: 0; top: 0; bottom: 0;
-  width: 3px;
-  background: var(--acc);
-  box-shadow: 0 0 12px var(--acc);
-}
-.msg.err::before {
-  background: var(--red);
-  box-shadow: 0 0 12px var(--red);
-}
-
-/* 15. Global focus-visible */
 :focus-visible {
   outline: 2px solid var(--acc);
   outline-offset: 3px;
   border-radius: 6px;
-}
-
-/* 16. Email link row (safety for separated style.css) */
-.email-link-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-  margin: -6px 0 16px;
-  padding: 10px 12px;
-  background: linear-gradient(135deg, rgba(94, 194, 105, 0.08), rgba(212, 175, 106, 0.06));
-  border: 1px solid rgba(94, 194, 105, 0.28);
-  border-radius: 8px;
-  animation: fade-up .35s var(--ease);
-  position: relative;
-  overflow: hidden;
-}
-.email-link-row::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  padding: 1px;
-  border-radius: 8px;
-  background: linear-gradient(135deg, var(--acc), var(--gold));
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-  opacity: 0.35;
-  pointer-events: none;
-}
-.email-link-row.hide { display: none !important; }
-
-.email-link-label {
-  font-size: 10px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--gold);
-  font-weight: 700;
-}
-
-.email-link-anchor {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 7px 13px;
-  border-radius: 6px;
-  background: linear-gradient(135deg, var(--gold) 0%, #b8924a 100%);
-  color: #1a1206;
-  font-family: var(--font-body);
-  font-size: 11.5px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-decoration: none;
-  box-shadow: 0 0 18px var(--gold-glow);
-  transition: transform .25s var(--ease), box-shadow .25s var(--ease);
-  white-space: nowrap;
-  position: relative;
-  overflow: hidden;
-}
-.email-link-anchor::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(120deg, transparent 35%, rgba(255,255,255,0.45) 50%, transparent 65%);
-  transform: translateX(-100%);
-  transition: transform .8s var(--ease);
-  pointer-events: none;
-}
-.email-link-anchor:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 0 26px rgba(212, 175, 106, 0.32);
-}
-.email-link-anchor:hover::before { transform: translateX(100%); }
-.email-link-anchor.disabled,
-.email-link-anchor[aria-disabled="true"] {
-  opacity: 0.5;
-  pointer-events: none;
-  filter: grayscale(0.5);
-  box-shadow: none;
-  cursor: not-allowed;
 }
 
 /* ==========================================================================
@@ -1952,9 +1830,13 @@ body::after {
   .kv-row { flex-direction: column; align-items: flex-start; gap: 4px; }
   .kv-val { text-align: left; max-width: 100%; }
 
-  .timeline { padding-left: 44px; }
-  .timeline::before { left: 14px; }
-  .tl-node::before { left: -40px; width: 16px; height: 16px; }
+  /* Timeline mobile — semua var di-update, ::before & ::after tetap sejajar sempurna */
+  .timeline {
+    --tl-pad: 48px;
+    --tl-line-x: 18px;
+    --tl-node-size: 18px;
+    --tl-node-top: 5px;
+  }
 
   .footer-grid { grid-template-columns: 1fr; gap: 28px; }
   .footer { padding: 50px 0 24px; }
@@ -1969,9 +1851,6 @@ body::after {
   .inbox-actions { width: 100%; justify-content: flex-end; }
   .inbox-actions .btn { flex: 1; }
   .inbox-email { font-size: 12px; }
-
-  .email-link-row { flex-direction: column; align-items: stretch; }
-  .email-link-anchor { justify-content: center; }
 }
 
 @media (max-width: 420px) {
@@ -1981,7 +1860,7 @@ body::after {
 }
 
 /* ==========================================================================
-   REDUCED MOTION — matikan semua animasi modern
+   REDUCED MOTION
    ========================================================================== */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

@@ -11,7 +11,6 @@
 </head>
 <body>
 
-  <!-- ============ MODERN ANIMATION ELEMENTS (injected visually) ============ -->
   <div class="scroll-progress" id="scrollProgress" aria-hidden="true"></div>
   <div class="cursor-glow" id="cursorGlow" aria-hidden="true"></div>
 
@@ -45,7 +44,6 @@
     </div>
   </nav>
 
-  <!-- Mobile Drawer -->
   <div class="drawer-backdrop" id="drawerBackdrop"></div>
   <aside class="drawer" id="drawer" aria-hidden="true">
     <a href="#home"     class="drawer-link">Home</a>
@@ -195,19 +193,11 @@
           </div>
 
           <div class="kv-grid">
-            <div class="kv-row"><span class="kv-key">email</span><span class="kv-val" id="arEmail">—</span></div>
-
-            <div class="email-link-row hide" id="arEmailLinkRow">
-              <span class="email-link-label">Provider inbox website</span>
-              <a class="email-link-anchor" id="arEmailLink" href="#" target="_blank" rel="noopener noreferrer">
-                Open Provider Inbox →
-              </a>
-            </div>
-
             <div class="kv-row"><span class="kv-key">uid</span><span class="kv-val" id="arUid">—</span></div>
             <div class="kv-row"><span class="kv-key">order</span><span class="kv-val" id="arOrder">—</span></div>
             <div class="kv-row"><span class="kv-key">valid until</span><span class="kv-val" id="arValid">—</span></div>
           </div>
+
           <div class="token-box">
             <div class="token-label">ID TOKEN</div>
             <div class="token-value" id="arToken">—</div>
@@ -250,8 +240,8 @@
           Link sent to <span class="highlight" id="sentEmail">—</span>. Copy from your email and paste here.
         </p>
 
-        <a class="btn btn-secondary btn-sm inbox-quick-link" id="openMailLink"
-           target="_blank" rel="noopener noreferrer" href="#" style="display:none;">
+        <a class="btn btn-secondary btn-sm inbox-quick-link hide" id="openMailLink"
+           target="_blank" rel="noopener noreferrer" href="#">
           📬 Open your email →
         </a>
 
@@ -271,14 +261,6 @@
           </div>
           <div class="kv-grid">
             <div class="kv-row"><span class="kv-key">email</span><span class="kv-val" id="mrEmail">—</span></div>
-
-            <div class="email-link-row hide" id="mrEmailLinkRow">
-              <span class="email-link-label">Provider inbox website</span>
-              <a class="email-link-anchor" id="mrEmailLink" href="#" target="_blank" rel="noopener noreferrer">
-                Open Provider Inbox →
-              </a>
-            </div>
-
             <div class="kv-row"><span class="kv-key">uid</span><span class="kv-val" id="mrUid">—</span></div>
             <div class="kv-row"><span class="kv-key">order</span><span class="kv-val" id="mrOrder">—</span></div>
             <div class="kv-row"><span class="kv-key">valid until</span><span class="kv-val" id="mrValid">—</span></div>
@@ -416,7 +398,7 @@
     const $$ = (sel, ctx = document) => Array.from(ctx.querySelectorAll(sel));
 
     /* ============================================================
-       SCROLL PROGRESS BAR (v25)
+       SCROLL PROGRESS BAR
     ============================================================ */
     const scrollProgress = $('scrollProgress');
     const updateScrollProgress = () => {
@@ -432,8 +414,7 @@
     updateScrollProgress();
 
     /* ============================================================
-       CURSOR SPOTLIGHT (v25)
-       Hanya aktif untuk device dengan pointer halus (desktop)
+       CURSOR SPOTLIGHT
     ============================================================ */
     const cursorGlow = $('cursorGlow');
     const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
@@ -465,18 +446,10 @@
       document.addEventListener('mouseleave', () => {
         cursorGlow.classList.remove('active');
       });
-
-      // Tekan klik → efek pulse (scale)
-      document.addEventListener('mousedown', () => {
-        cursorGlow.style.transition = 'opacity .2s ease, transform .2s ease';
-      });
-      document.addEventListener('mouseup', () => {
-        cursorGlow.style.transition = '';
-      });
     }
 
     /* ============================================================
-       TOAST / MSG HELPERS
+       HELPERS
     ============================================================ */
     function setMsg(id, text, ok) {
       const el = $(id);
@@ -493,9 +466,12 @@
       if (el) { el.textContent = ''; el.className = 'msg'; }
     }
 
-    /* ============================================================
-       COPY TO CLIPBOARD (with fallback)
-    ============================================================ */
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, c => ({
+        '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+      }[c]));
+    }
+
     async function copyText(text) {
       if (!text) return false;
       try {
@@ -520,12 +496,15 @@
     }
 
     function bindCopyButton(btn) {
+      if (!btn) return;
       btn.addEventListener('click', async () => {
         const targetId = btn.dataset.copyTarget;
-        const value = $(targetId)?.textContent?.trim() || '';
+        const target = targetId ? $(targetId) : null;
+        const value = target?.textContent?.trim() || '';
         if (!value || value === '—') {
+          const orig = btn.textContent;
           btn.textContent = 'Nothing to copy';
-          setTimeout(() => { btn.textContent = 'Copy Token'; }, 1500);
+          setTimeout(() => { btn.textContent = orig; }, 1500);
           return;
         }
         const ok = await copyText(value);
@@ -617,50 +596,7 @@
     }
 
     /* ============================================================
-       EMAIL → PROVIDER LINK
-    ============================================================ */
-    function populateEmailLink(rowEl, anchorEl, email, provider, explicitUrl) {
-      if (!rowEl || !anchorEl) return;
-
-      if (!email || email === '—') {
-        rowEl.classList.add('hide');
-        return;
-      }
-
-      const url = explicitUrl
-        || buildProviderInboxUrl(provider, email)
-        || buildUserInboxUrl(email);
-
-      if (url) {
-        anchorEl.href = url;
-        anchorEl.classList.remove('disabled');
-        anchorEl.removeAttribute('aria-disabled');
-        anchorEl.textContent = 'Open Provider Inbox →';
-        anchorEl.title = 'Open inbox for ' + email + ' at ' + url;
-      } else {
-        anchorEl.href = '#';
-        anchorEl.classList.add('disabled');
-        anchorEl.setAttribute('aria-disabled', 'true');
-        anchorEl.textContent = 'No web inbox available';
-        anchorEl.title = 'No web inbox link available — use Copy to save the email';
-      }
-
-      rowEl.classList.remove('hide');
-    }
-
-    function resetEmailLink(rowEl, anchorEl) {
-      if (rowEl) rowEl.classList.add('hide');
-      if (anchorEl) {
-        anchorEl.href = '#';
-        anchorEl.classList.remove('disabled');
-        anchorEl.removeAttribute('aria-disabled');
-        anchorEl.textContent = 'Open Provider Inbox →';
-        anchorEl.removeAttribute('title');
-      }
-    }
-
-    /* ============================================================
-       INBOX BANNER CONTROLS
+       INBOX BANNER (SINGLE EMAIL DISPLAY)
     ============================================================ */
     function populateInboxBanner(data) {
       const banner = $('arInboxBanner');
@@ -668,7 +604,7 @@
       const link = $('arInboxLink');
       if (!banner || !emailEl || !link) return;
 
-      const email = (data && data.email) || '';
+      const email = (data && data.email) ? String(data.email).trim() : '';
       if (!email || email === '—') {
         banner.classList.add('hide');
         return;
@@ -677,7 +613,8 @@
       emailEl.textContent = email;
 
       const url = (data && data.inboxUrl)
-        || buildProviderInboxUrl(data.provider, email);
+        || buildProviderInboxUrl(data && data.provider, email)
+        || buildUserInboxUrl(email);
 
       if (url) {
         link.href = url;
@@ -711,30 +648,66 @@
       }
     }
 
-    $('arCopyEmail')?.addEventListener('click', async () => {
-      const email = $('arInboxEmail')?.textContent?.trim() || '';
-      if (!email || email === '—') return;
-      const ok = await copyText(email);
-      const btn = $('arCopyEmail');
-      const orig = btn.textContent;
-      btn.textContent = ok ? '✓' : '✗';
-      btn.classList.toggle('copied', ok);
-      btn.classList.toggle('copy-fail', !ok);
-      setTimeout(() => {
-        btn.textContent = orig;
-        btn.classList.remove('copied', 'copy-fail');
-      }, 1500);
-    });
+    const arCopyEmailBtn = $('arCopyEmail');
+    if (arCopyEmailBtn) {
+      arCopyEmailBtn.addEventListener('click', async () => {
+        const email = $('arInboxEmail')?.textContent?.trim() || '';
+        if (!email || email === '—') return;
+        const ok = await copyText(email);
+        const orig = arCopyEmailBtn.textContent;
+        arCopyEmailBtn.textContent = ok ? '✓' : '✗';
+        arCopyEmailBtn.classList.toggle('copied', ok);
+        arCopyEmailBtn.classList.toggle('copy-fail', !ok);
+        setTimeout(() => {
+          arCopyEmailBtn.textContent = orig;
+          arCopyEmailBtn.classList.remove('copied', 'copy-fail');
+        }, 1500);
+      });
+    }
 
     /* ============================================================
-       NAVBAR: scroll state + active link + mobile drawer
+       NAVBAR + DRAWER
     ============================================================ */
     const navbar = $('navbar');
     const onScroll = () => {
-      navbar.classList.toggle('scrolled', window.scrollY > 50);
+      if (navbar) navbar.classList.toggle('scrolled', window.scrollY > 50);
     };
     window.addEventListener('scroll', onScroll, { passive: true });
     onScroll();
+
+    const hamburger = $('hamburger');
+    const drawer = $('drawer');
+    const backdrop = $('drawerBackdrop');
+
+    function openDrawer() {
+      if (!drawer || !backdrop || !hamburger) return;
+      drawer.classList.add('open');
+      backdrop.classList.add('open');
+      hamburger.classList.add('open');
+      hamburger.setAttribute('aria-expanded', 'true');
+      drawer.setAttribute('aria-hidden', 'false');
+      document.body.classList.add('drawer-open');
+    }
+    function closeDrawer() {
+      if (!drawer || !backdrop || !hamburger) return;
+      drawer.classList.remove('open');
+      backdrop.classList.remove('open');
+      hamburger.classList.remove('open');
+      hamburger.setAttribute('aria-expanded', 'false');
+      drawer.setAttribute('aria-hidden', 'true');
+      document.body.classList.remove('drawer-open');
+    }
+
+    if (hamburger) {
+      hamburger.addEventListener('click', () => {
+        drawer.classList.contains('open') ? closeDrawer() : openDrawer();
+      });
+    }
+    if (backdrop) backdrop.addEventListener('click', closeDrawer);
+    $$('.drawer-link').forEach(l => l.addEventListener('click', closeDrawer));
+    window.addEventListener('keydown', e => {
+      if (e.key === 'Escape') closeDrawer();
+    });
 
     $$('a[href^="#"]').forEach(a => {
       a.addEventListener('click', e => {
@@ -752,47 +725,20 @@
     const navLinks = $$('.nav-link');
     const sectionIds = navLinks.map(a => a.getAttribute('href'));
     const sections = sectionIds.map(id => document.querySelector(id)).filter(Boolean);
-    const navObserver = new IntersectionObserver(entries => {
-      entries.forEach(en => {
-        if (en.isIntersecting) {
-          const id = '#' + en.target.id;
-          navLinks.forEach(a => a.classList.toggle('active', a.getAttribute('href') === id));
-        }
-      });
-    }, { rootMargin: '-45% 0px -50% 0px' });
-    sections.forEach(s => navObserver.observe(s));
-
-    const hamburger = $('hamburger');
-    const drawer = $('drawer');
-    const backdrop = $('drawerBackdrop');
-
-    function openDrawer() {
-      drawer.classList.add('open');
-      backdrop.classList.add('open');
-      hamburger.classList.add('open');
-      hamburger.setAttribute('aria-expanded', 'true');
-      drawer.setAttribute('aria-hidden', 'false');
-      document.body.classList.add('drawer-open');
+    if ('IntersectionObserver' in window && sections.length) {
+      const navObserver = new IntersectionObserver(entries => {
+        entries.forEach(en => {
+          if (en.isIntersecting) {
+            const id = '#' + en.target.id;
+            navLinks.forEach(a => a.classList.toggle('active', a.getAttribute('href') === id));
+          }
+        });
+      }, { rootMargin: '-45% 0px -50% 0px' });
+      sections.forEach(s => navObserver.observe(s));
     }
-    function closeDrawer() {
-      drawer.classList.remove('open');
-      backdrop.classList.remove('open');
-      hamburger.classList.remove('open');
-      hamburger.setAttribute('aria-expanded', 'false');
-      drawer.setAttribute('aria-hidden', 'true');
-      document.body.classList.remove('drawer-open');
-    }
-    hamburger.addEventListener('click', () => {
-      drawer.classList.contains('open') ? closeDrawer() : openDrawer();
-    });
-    backdrop.addEventListener('click', closeDrawer);
-    $$('.drawer-link').forEach(l => l.addEventListener('click', closeDrawer));
-    window.addEventListener('keydown', e => {
-      if (e.key === 'Escape') closeDrawer();
-    });
 
     /* ============================================================
-       HERO PARALLAX
+       HERO PARALLAX + RIPPLE + REVEAL
     ============================================================ */
     const hero = $('home');
     const blobs = $$('.blob');
@@ -809,12 +755,9 @@
             b.style.transform = `translate3d(${x * 100 * f * 10}px, ${y * 100 * f * 10}px, 0)`;
           });
         });
-      });
+      }, { passive: true });
     }
 
-    /* ============================================================
-       RIPPLE EFFECT
-    ============================================================ */
     document.addEventListener('click', e => {
       const btn = e.target.closest('.btn, .nav-cta, .auto-btn');
       if (!btn) return;
@@ -827,33 +770,33 @@
       setTimeout(() => ripple.remove(), 650);
     });
 
-    /* ============================================================
-       REVEAL ON SCROLL
-    ============================================================ */
     const revealEls = $$('[data-reveal]');
-    const revealObs = new IntersectionObserver(entries => {
-      entries.forEach((en, i) => {
-        if (en.isIntersecting) {
-          en.target.style.transitionDelay = (i * 60) + 'ms';
-          en.target.classList.add('revealed');
-          revealObs.unobserve(en.target);
-        }
-      });
-    }, { threshold: 0.12, rootMargin: '0px 0px -40px 0px' });
-    revealEls.forEach(el => revealObs.observe(el));
+    if ('IntersectionObserver' in window && revealEls.length) {
+      const revealObs = new IntersectionObserver(entries => {
+        entries.forEach((en, i) => {
+          if (en.isIntersecting) {
+            en.target.style.transitionDelay = (i * 60) + 'ms';
+            en.target.classList.add('revealed');
+            revealObs.unobserve(en.target);
+          }
+        });
+      }, { threshold: 0.12, rootMargin: '0px 0px -40px 0px' });
+      revealEls.forEach(el => revealObs.observe(el));
+    } else {
+      revealEls.forEach(el => el.classList.add('revealed'));
+    }
 
     /* ============================================================
-       COUNT-UP STATS
+       STATS + UPTIME + STATUS
     ============================================================ */
     function animateCount(el, target, duration = 1400) {
       if (!el) return;
       const start = performance.now();
-      const from = 0;
       const t = Math.max(0, Number(target) || 0);
       function step(now) {
         const p = Math.min((now - start) / duration, 1);
         const ease = 1 - Math.pow(1 - p, 3);
-        el.textContent = Math.floor(from + (t - from) * ease).toLocaleString('id-ID');
+        el.textContent = Math.floor(t * ease).toLocaleString('id-ID');
         if (p < 1) requestAnimationFrame(step);
         else {
           el.classList.add('count-glow');
@@ -867,17 +810,21 @@
     async function fetchStats(animate = true) {
       try {
         const r = await fetch('/api/stats', { headers: { 'accept': 'application/json' } });
+        if (!r.ok) return;
         const j = await r.json();
         const total = Number(j.total || 0);
         const today = Number(j.today || 0);
+        const elTotal = $('statTotal');
+        const elToday = $('statToday');
         if (animate && !statsLoaded) {
-          animateCount($('statTotal'), total);
-          animateCount($('statToday'), today);
+          animateCount(elTotal, total);
+          animateCount(elToday, today);
           statsLoaded = true;
         } else {
-          $('statTotal').textContent = total.toLocaleString('id-ID');
-          $('statToday').textContent = today.toLocaleString('id-ID');
-          [$('statTotal'), $('statToday')].forEach(el => {
+          if (elTotal) elTotal.textContent = total.toLocaleString('id-ID');
+          if (elToday) elToday.textContent = today.toLocaleString('id-ID');
+          [elTotal, elToday].forEach(el => {
+            if (!el) return;
             el.classList.add('count-glow');
             setTimeout(() => el.classList.remove('count-glow'), 1200);
           });
@@ -886,7 +833,7 @@
     }
 
     const heroStats = document.querySelector('.hero-stats');
-    if (heroStats) {
+    if (heroStats && 'IntersectionObserver' in window) {
       const so = new IntersectionObserver(entries => {
         entries.forEach(en => {
           if (en.isIntersecting) {
@@ -900,9 +847,6 @@
       fetchStats(true);
     }
 
-    /* ============================================================
-       UPTIME COUNTER
-    ============================================================ */
     const startTime = Date.now();
     function fmtUptime(sec) {
       const h = String(Math.floor(sec / 3600)).padStart(2, '0');
@@ -917,55 +861,54 @@
       const u2 = $('apiUptime');  if (u2) u2.textContent = str;
     }, 1000);
 
-    /* ============================================================
-       STATUS PILL + API STATUS PANEL
-    ============================================================ */
     async function checkStatus() {
       const pill = $('statusPill');
-      const pillText = pill.querySelector('.status-text');
+      const pillText = pill ? pill.querySelector('.status-text') : null;
       const apiStatusEl = $('apiStatus');
       const apiTsEl = $('apiTimestamp');
-      const miniDot = apiStatusEl.querySelector('.mini-dot');
-      const miniText = apiStatusEl.querySelector('.mini-text');
+      const miniDot = apiStatusEl ? apiStatusEl.querySelector('.mini-dot') : null;
+      const miniText = apiStatusEl ? apiStatusEl.querySelector('.mini-text') : null;
 
       try {
         const r = await fetch('/api/status', { headers: { 'accept': 'application/json' } });
         const j = await r.json();
         const online = (j.status || '').toLowerCase() === 'online';
 
-        pill.classList.toggle('online', online);
-        pill.classList.toggle('offline', !online);
-        pillText.textContent = online ? 'ONLINE' : 'OFFLINE';
-
-        if (online) {
-          miniDot.className = 'mini-dot online';
-          miniText.textContent = 'ONLINE';
-        } else {
-          miniDot.className = 'mini-dot offline';
-          miniText.textContent = 'OFFLINE';
+        if (pill) {
+          pill.classList.toggle('online', online);
+          pill.classList.toggle('offline', !online);
         }
-        if (j.timestamp) {
+        if (pillText) pillText.textContent = online ? 'ONLINE' : 'OFFLINE';
+
+        if (miniDot) miniDot.className = 'mini-dot ' + (online ? 'online' : 'offline');
+        if (miniText) miniText.textContent = online ? 'ONLINE' : 'OFFLINE';
+
+        if (apiTsEl && j.timestamp) {
           apiTsEl.textContent = new Date(j.timestamp).toLocaleString('id-ID');
         }
       } catch (_) {
-        pill.classList.remove('online');
-        pill.classList.add('offline');
-        pillText.textContent = 'OFFLINE';
+        if (pill) {
+          pill.classList.remove('online');
+          pill.classList.add('offline');
+        }
+        if (pillText) pillText.textContent = 'OFFLINE';
         if (miniDot) miniDot.className = 'mini-dot offline';
         if (miniText) miniText.textContent = 'OFFLINE';
-        apiTsEl.textContent = 'unreachable';
+        if (apiTsEl) apiTsEl.textContent = 'unreachable';
       }
     }
 
-    $('refreshStatus')?.addEventListener('click', () => {
-      const btn = $('refreshStatus');
-      btn.disabled = true;
-      checkStatus().finally(() => {
-        btn.disabled = false;
-        btn.textContent = '↻ Refreshed';
-        setTimeout(() => { btn.textContent = '↻ Refresh'; }, 1400);
+    const refreshStatusBtn = $('refreshStatus');
+    if (refreshStatusBtn) {
+      refreshStatusBtn.addEventListener('click', () => {
+        refreshStatusBtn.disabled = true;
+        checkStatus().finally(() => {
+          refreshStatusBtn.disabled = false;
+          refreshStatusBtn.textContent = '↻ Refreshed';
+          setTimeout(() => { refreshStatusBtn.textContent = '↻ Refresh'; }, 1400);
+        });
       });
-    });
+    }
 
     checkStatus();
     setInterval(checkStatus, 30000);
@@ -989,7 +932,8 @@
     }
 
     function appendLog(entry, index = 0) {
-      const { step = 'log', message = '', at = new Date().toISOString() } = entry;
+      if (!autoLog) return;
+      const { step = 'log', message = '', at = new Date().toISOString() } = entry || {};
       const row = document.createElement('div');
       const isErr = step === 'error';
       const isWarn = step === 'warn';
@@ -1007,100 +951,96 @@
       autoLog.scrollTop = autoLog.scrollHeight;
     }
 
-    function escapeHtml(s) {
-      return String(s).replace(/[&<>"']/g, c => ({
-        '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
-      }[c]));
-    }
-
     function resetAutoUI() {
-      autoLog.innerHTML = '';
-      autoResult.classList.add('hide');
-      autoProgress.classList.add('hide');
+      if (autoLog) autoLog.innerHTML = '';
+      if (autoResult) autoResult.classList.add('hide');
+      if (autoProgress) autoProgress.classList.add('hide');
       resetInboxBanner();
-      resetEmailLink($('arEmailLinkRow'), $('arEmailLink'));
+      ['arUid', 'arOrder', 'arValid', 'arToken'].forEach(id => {
+        const el = $(id);
+        if (el) el.textContent = '—';
+      });
     }
 
-    autoBtn.addEventListener('click', async () => {
-      const originalHTML = autoBtn.innerHTML;
+    if (autoBtn) {
+      autoBtn.addEventListener('click', async () => {
+        const originalHTML = autoBtn.innerHTML;
 
-      resetAutoUI();
-      autoBtn.disabled = true;
-      autoBtn.innerHTML = '<span class="spinner" aria-hidden="true"></span> RUNNING…';
-      autoProgress.classList.remove('hide');
+        resetAutoUI();
+        autoBtn.disabled = true;
+        autoBtn.innerHTML = '<span class="spinner" aria-hidden="true"></span> RUNNING…';
+        if (autoProgress) autoProgress.classList.remove('hide');
 
-      appendLog({ step: 'init', message: 'Starting automation…', at: new Date().toISOString() }, 0);
+        appendLog({ step: 'init', message: 'Starting automation…', at: new Date().toISOString() }, 0);
 
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 120000);
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 120000);
 
-      try {
-        const r = await fetch('/api/auto', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({}),
-          signal: controller.signal
-        });
-        const j = await r.json();
+        try {
+          const r = await fetch('/api/auto', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({}),
+            signal: controller.signal
+          });
+          const j = await r.json();
 
-        autoLog.innerHTML = '';
-        if (Array.isArray(j.log) && j.log.length) {
-          j.log.forEach((entry, i) => appendLog(entry, i));
-        }
+          if (autoLog) autoLog.innerHTML = '';
+          if (Array.isArray(j.log) && j.log.length) {
+            j.log.forEach((entry, i) => appendLog(entry, i));
+          }
 
-        if (j.success && j.data) {
-          const d = j.data;
-          $('arEmail').textContent = d.email || '—';
-          $('arUid').textContent   = d.uid || '—';
-          $('arOrder').textContent = d.orderId || '—';
-          $('arValid').textContent = d.validUntil || '—';
-          $('arToken').textContent = d.idToken || '—';
+          if (j.success && j.data) {
+            const d = j.data;
+            const elUid   = $('arUid');   if (elUid)   elUid.textContent   = d.uid || '—';
+            const elOrder = $('arOrder'); if (elOrder) elOrder.textContent = d.orderId || '—';
+            const elValid = $('arValid'); if (elValid) elValid.textContent = d.validUntil || '—';
+            const elToken = $('arToken'); if (elToken) elToken.textContent = d.idToken || '—';
 
-          populateInboxBanner(d);
-          populateEmailLink(
-            $('arEmailLinkRow'),
-            $('arEmailLink'),
-            d.email || '',
-            d.provider || '',
-            d.inboxUrl || null
-          );
+            populateInboxBanner(d);
 
-          autoResult.classList.remove('hide');
-          autoResult.classList.add('revealed');
+            if (autoResult) {
+              autoResult.classList.remove('hide');
+              autoResult.classList.add('revealed');
+            }
 
-          fetchStats(false);
+            fetchStats(false);
 
-          autoBtn.innerHTML = '✓ DONE!';
-          autoBtn.classList.add('success');
-        } else {
-          const msg = j.message || 'Automation failed';
-          appendLog({ step: 'error', message: msg, at: new Date().toISOString() });
-          autoBtn.innerHTML = '✘ FAILED — TRY AGAIN';
+            autoBtn.innerHTML = '✓ DONE!';
+            autoBtn.classList.add('success');
+          } else {
+            const msg = j.message || 'Automation failed';
+            appendLog({ step: 'error', message: msg, at: new Date().toISOString() });
+            autoBtn.innerHTML = '✘ FAILED — TRY AGAIN';
+            autoBtn.classList.add('error');
+          }
+        } catch (err) {
+          if (err.name === 'AbortError') {
+            appendLog({ step: 'error', message: 'Request timed out after 120s', at: new Date().toISOString() });
+            autoBtn.innerHTML = '✘ TIMEOUT';
+          } else {
+            appendLog({ step: 'error', message: 'Server unreachable', at: new Date().toISOString() });
+            autoBtn.innerHTML = '✘ ERROR';
+          }
           autoBtn.classList.add('error');
+        } finally {
+          clearTimeout(timeoutId);
+          autoBtn.disabled = false;
+          setTimeout(() => {
+            autoBtn.innerHTML = originalHTML;
+            autoBtn.classList.remove('success', 'error');
+          }, 3200);
         }
-      } catch (err) {
-        if (err.name === 'AbortError') {
-          appendLog({ step: 'error', message: 'Request timed out after 120s', at: new Date().toISOString() });
-          autoBtn.innerHTML = '✘ TIMEOUT';
-        } else {
-          appendLog({ step: 'error', message: 'Server unreachable', at: new Date().toISOString() });
-          autoBtn.innerHTML = '✘ ERROR';
-        }
-        autoBtn.classList.add('error');
-      } finally {
-        clearTimeout(timeoutId);
-        autoBtn.disabled = false;
-        setTimeout(() => {
-          autoBtn.innerHTML = originalHTML;
-          autoBtn.classList.remove('success', 'error');
-        }, 3200);
-      }
-    });
+      });
+    }
 
-    $('arAgain').addEventListener('click', () => {
-      resetAutoUI();
-      autoBtn.focus();
-    });
+    const arAgainBtn = $('arAgain');
+    if (arAgainBtn) {
+      arAgainBtn.addEventListener('click', () => {
+        resetAutoUI();
+        if (autoBtn) autoBtn.focus();
+      });
+    }
 
     /* ============================================================
        MANUAL MODE
@@ -1109,7 +1049,7 @@
     const stepPanels = [$('step1'), $('step2'), $('step3')];
 
     function gotoStep(n) {
-      stepPanels.forEach((p, i) => p.classList.toggle('hide', i !== n - 1));
+      stepPanels.forEach((p, i) => { if (p) p.classList.toggle('hide', i !== n - 1); });
       stepItems.forEach((it, i) => {
         const idx = i + 1;
         it.classList.toggle('active', idx === n);
@@ -1123,137 +1063,148 @@
       }
     }
 
-    $('sendLinkBtn').addEventListener('click', async () => {
-      const email = $('emailInput').value.trim().toLowerCase();
-      clearMsg('msg1');
+    const sendLinkBtn = $('sendLinkBtn');
+    if (sendLinkBtn) {
+      sendLinkBtn.addEventListener('click', async () => {
+        const emailInput = $('emailInput');
+        const email = emailInput ? emailInput.value.trim().toLowerCase() : '';
+        clearMsg('msg1');
 
-      if (!email || !email.includes('@') || !email.includes('.')) {
-        setMsg('msg1', 'Please enter a valid email address.', false);
-        return;
-      }
+        if (!email || !email.includes('@') || !email.includes('.')) {
+          setMsg('msg1', 'Please enter a valid email address.', false);
+          return;
+        }
 
-      const btn = $('sendLinkBtn');
-      const original = btn.textContent;
-      btn.disabled = true;
-      btn.innerHTML = '<span class="spinner" aria-hidden="true"></span> SENDING…';
+        const original = sendLinkBtn.textContent;
+        sendLinkBtn.disabled = true;
+        sendLinkBtn.innerHTML = '<span class="spinner" aria-hidden="true"></span> SENDING…';
 
-      try {
-        const r = await fetch('/api/send-link', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ email })
-        });
-        const j = await r.json();
-        if (j.success) {
-          setMsg('msg1', j.message || 'Link sent — check your email.', true);
-          $('sentEmail').textContent = email;
+        try {
+          const r = await fetch('/api/send-link', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ email })
+          });
+          const j = await r.json();
+          if (j.success) {
+            setMsg('msg1', j.message || 'Link sent — check your email.', true);
+            const sentEmailEl = $('sentEmail');
+            if (sentEmailEl) sentEmailEl.textContent = email;
 
-          const openMailLink = $('openMailLink');
-          const userInbox = buildUserInboxUrl(email) || buildProviderInboxUrl('', email);
-          if (userInbox) {
-            openMailLink.href = userInbox;
-            openMailLink.style.display = 'inline-flex';
-            openMailLink.title = 'Open ' + (email.split('@')[1] || 'email provider');
+            const openMailLink = $('openMailLink');
+            const userInbox = buildUserInboxUrl(email) || buildProviderInboxUrl('', email);
+            if (openMailLink) {
+              if (userInbox) {
+                openMailLink.href = userInbox;
+                openMailLink.classList.remove('hide');
+                openMailLink.title = 'Open ' + (email.split('@')[1] || 'email provider');
+              } else {
+                openMailLink.classList.add('hide');
+                openMailLink.href = '#';
+                openMailLink.removeAttribute('title');
+              }
+            }
+
+            setTimeout(() => {
+              gotoStep(2);
+              clearMsg('msg1');
+            }, 700);
           } else {
-            openMailLink.style.display = 'none';
-            openMailLink.href = '#';
-            openMailLink.removeAttribute('title');
+            setMsg('msg1', j.message || 'Failed to send link.', false);
           }
-
-          setTimeout(() => {
-            gotoStep(2);
-            clearMsg('msg1');
-          }, 700);
-        } else {
-          setMsg('msg1', j.message || 'Failed to send link.', false);
+        } catch (_) {
+          setMsg('msg1', 'Server unreachable. Try again.', false);
+        } finally {
+          sendLinkBtn.disabled = false;
+          sendLinkBtn.textContent = original;
         }
-      } catch (_) {
-        setMsg('msg1', 'Server unreachable. Try again.', false);
-      } finally {
-        btn.disabled = false;
-        btn.textContent = original;
-      }
-    });
+      });
+    }
 
-    $('backBtn').addEventListener('click', () => {
-      clearMsg('msg2');
-      gotoStep(1);
-    });
+    const backBtn = $('backBtn');
+    if (backBtn) {
+      backBtn.addEventListener('click', () => {
+        clearMsg('msg2');
+        gotoStep(1);
+      });
+    }
 
-    $('verifyBtn').addEventListener('click', async () => {
-      const link = $('linkInput').value.trim();
-      const email = $('sentEmail').textContent.trim();
-      clearMsg('msg2');
+    const verifyBtn = $('verifyBtn');
+    if (verifyBtn) {
+      verifyBtn.addEventListener('click', async () => {
+        const linkInput = $('linkInput');
+        const link = linkInput ? linkInput.value.trim() : '';
+        const sentEmailEl = $('sentEmail');
+        const email = sentEmailEl ? sentEmailEl.textContent.trim() : '';
+        clearMsg('msg2');
 
-      if (!link) {
-        setMsg('msg2', 'Please paste the verification link.', false);
-        return;
-      }
-      if (!email || email === '—') {
-        setMsg('msg2', 'Missing email — go back and re-send.', false);
-        return;
-      }
+        if (!link) {
+          setMsg('msg2', 'Please paste the verification link.', false);
+          return;
+        }
+        if (!email || email === '—') {
+          setMsg('msg2', 'Missing email — go back and re-send.', false);
+          return;
+        }
 
-      const btn = $('verifyBtn');
-      const original = btn.textContent;
-      btn.disabled = true;
-      btn.innerHTML = '<span class="spinner" aria-hidden="true"></span> VERIFYING…';
+        const original = verifyBtn.textContent;
+        verifyBtn.disabled = true;
+        verifyBtn.innerHTML = '<span class="spinner" aria-hidden="true"></span> VERIFYING…';
 
-      try {
-        const r = await fetch('/api/verify-link', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ email, magicLink: link })
+        try {
+          const r = await fetch('/api/verify-link', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ email, magicLink: link })
+          });
+          const j = await r.json();
+          if (j.success && j.data) {
+            const d = j.data;
+            const finalEmail = d.email || email;
+            const mrEmail = $('mrEmail'); if (mrEmail) mrEmail.textContent = finalEmail;
+            const mrUid   = $('mrUid');   if (mrUid)   mrUid.textContent   = d.uid || '—';
+            const mrOrder = $('mrOrder'); if (mrOrder) mrOrder.textContent = d.orderId || '—';
+            const mrValid = $('mrValid'); if (mrValid) mrValid.textContent = d.validUntil || '—';
+            const mrToken = $('mrToken'); if (mrToken) mrToken.textContent = d.idToken || '—';
+
+            fetchStats(false);
+            gotoStep(3);
+          } else {
+            setMsg('msg2', j.message || 'Verification failed.', false);
+          }
+        } catch (_) {
+          setMsg('msg2', 'Server unreachable. Try again.', false);
+        } finally {
+          verifyBtn.disabled = false;
+          verifyBtn.textContent = original;
+        }
+      });
+    }
+
+    const mrAgainBtn = $('mrAgain');
+    if (mrAgainBtn) {
+      mrAgainBtn.addEventListener('click', () => {
+        const emailInput = $('emailInput'); if (emailInput) emailInput.value = '';
+        const linkInput = $('linkInput');   if (linkInput) linkInput.value = '';
+        const sentEmailEl = $('sentEmail'); if (sentEmailEl) sentEmailEl.textContent = '—';
+        clearMsg('msg1');
+        clearMsg('msg2');
+
+        const openMailLink = $('openMailLink');
+        if (openMailLink) {
+          openMailLink.classList.add('hide');
+          openMailLink.href = '#';
+          openMailLink.removeAttribute('title');
+        }
+
+        ['mrEmail', 'mrUid', 'mrOrder', 'mrValid', 'mrToken'].forEach(id => {
+          const el = $(id); if (el) el.textContent = '—';
         });
-        const j = await r.json();
-        if (j.success && j.data) {
-          const d = j.data;
-          const finalEmail = d.email || email;
-          $('mrEmail').textContent = finalEmail;
-          $('mrUid').textContent   = d.uid || '—';
-          $('mrOrder').textContent = d.orderId || '—';
-          $('mrValid').textContent = d.validUntil || '—';
-          $('mrToken').textContent = d.idToken || '—';
 
-          populateEmailLink(
-            $('mrEmailLinkRow'),
-            $('mrEmailLink'),
-            finalEmail,
-            d.provider || '',
-            d.inboxUrl || null
-          );
-
-          fetchStats(false);
-          gotoStep(3);
-        } else {
-          setMsg('msg2', j.message || 'Verification failed.', false);
-        }
-      } catch (_) {
-        setMsg('msg2', 'Server unreachable. Try again.', false);
-      } finally {
-        btn.disabled = false;
-        btn.textContent = original;
-      }
-    });
-
-    $('mrAgain').addEventListener('click', () => {
-      $('emailInput').value = '';
-      $('linkInput').value = '';
-      $('sentEmail').textContent = '—';
-      clearMsg('msg1');
-      clearMsg('msg2');
-
-      const openMailLink = $('openMailLink');
-      if (openMailLink) {
-        openMailLink.style.display = 'none';
-        openMailLink.href = '#';
-        openMailLink.removeAttribute('title');
-      }
-
-      resetEmailLink($('mrEmailLinkRow'), $('mrEmailLink'));
-      gotoStep(1);
-      $('emailInput').focus();
-    });
+        gotoStep(1);
+        if (emailInput) emailInput.focus();
+      });
+    }
 
     /* ============================================================
        INITIAL LOAD
